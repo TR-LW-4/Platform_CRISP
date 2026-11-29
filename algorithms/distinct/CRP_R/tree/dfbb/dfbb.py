@@ -1,6 +1,6 @@
 """
 Kim and Hong branch-and-bound for CRP-R
-<2006> <exact> <restricted> <single-bay> <CRP-R>
+<2006> <tree> <restricted> <single-bay> <CRP-R>
 
 ------------------------------- Reference --------------------------------
 K.H. Kim, G.P. Hong,
@@ -24,7 +24,10 @@ from .search import search
 class DFBB(Algorithm):
 
     def main(self):
-        return search(
+        moves = search(
             self.problem.stacks,
             self.problem.max_tiers,
+        )
+        return self.problem.replay(
+            (move.source[0], move.destination[0]) for move in moves if move.destination is not None
         )

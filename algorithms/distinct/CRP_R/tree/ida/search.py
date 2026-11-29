@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from typing import List, Optional, Sequence, Tuple
 
-from algorithms.distinct.CRP_R.LB.lb1 import lb1
-from algorithms.distinct.CRP_R.LB.lb2 import lb2
-from algorithms.distinct.CRP_R.LB.lb3 import lb3
-from algorithms.distinct.CRP_R.operator import min_max, pr1, pr2, pr4
+from algorithms.distinct.CRP_R.utility.lb.lb1 import lb1
+from algorithms.distinct.CRP_R.utility.lb.lb2 import lb2
+from algorithms.distinct.CRP_R.utility.lb.lb3 import lb3
+from algorithms.distinct.CRP_R.utility.operator import min_max, pr1, pr2, pr4
 
 Move = Tuple[int, int, Optional[int]]
 _BOUNDS = ("lb1", "lb2", "lb3")

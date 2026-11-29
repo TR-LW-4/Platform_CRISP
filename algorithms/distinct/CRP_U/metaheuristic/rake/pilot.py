@@ -19,7 +19,7 @@ paper listed in the Reference section.
 from algorithms.ALGORITHM import Algorithm
 
 from .search import pilot
-from .state import State, as_moves
+from .state import State
 
 
 class Pilot(Algorithm):
@@ -28,4 +28,5 @@ class Pilot(Algorithm):
         width = self.parameter("width", 10, int)
         hub_width = self.parameter("hub_width", 2, int)
         state = State(self.problem.stacks, self.problem.max_tiers)
-        return as_moves(self.problem.stacks, pilot(state, width, hub_width).ops)
+        ops = pilot(state, width, hub_width).ops
+        return self.problem.replay([(s, d) for s, d in ops if s != d])

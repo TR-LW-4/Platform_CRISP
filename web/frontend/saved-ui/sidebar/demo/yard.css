@@ -1,0 +1,167 @@
+.yard-layout {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.yard-controls,
+.yard-board {
+  padding: 20px;
+}
+
+.yard-controls {
+  display: grid;
+  gap: 14px;
+}
+
+.yard-field {
+  display: grid;
+  gap: 6px;
+  color: #455166;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.yard-metrics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 12px;
+  margin: 0;
+}
+
+.yard-metrics div {
+  min-width: 0;
+}
+
+.yard-metrics dt {
+  color: #667085;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.yard-metrics dd {
+  margin: 2px 0 0;
+  color: #172033;
+  font-size: 14px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.yard-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.3fr 1fr;
+  gap: 8px;
+}
+
+.yard-caption {
+  margin: 0;
+  min-height: 44px;
+  color: #172033;
+  font-size: 16px;
+  font-weight: 750;
+  letter-spacing: -0.2px;
+}
+
+.yard-step {
+  margin: -6px 0 0;
+  color: #667085;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.yard-progress {
+  height: 6px;
+  border-radius: 99px;
+  background: #e8edf5;
+  overflow: hidden;
+}
+
+.yard-progress i {
+  display: block;
+  height: 100%;
+  background: #2563eb;
+}
+
+.yard-error {
+  margin: 0;
+  color: #b42318;
+  font-size: 13px;
+}
+
+.yard-board {
+  min-height: 560px;
+  overflow: auto;
+}
+
+.yard-waiting,
+.yard-legend {
+  margin: 0;
+  color: #667085;
+  font-size: 13px;
+}
+
+.yard-stage {
+  position: relative;
+  margin: 8px auto 28px;
+}
+
+.yard-col,
+.yard-lane {
+  position: absolute;
+  box-sizing: border-box;
+  border-radius: 8px;
+}
+
+.yard-col {
+  background: linear-gradient(#f8fafc, #eef2f6);
+  border: 1px solid #e1e7ef;
+}
+
+.yard-col span,
+.yard-lane em {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -22px;
+  text-align: center;
+  color: #667085;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.yard-lane {
+  border: 1px dashed #94a3b8;
+  background: #f8fafc;
+}
+
+.yard-box {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  color: white;
+  font-weight: 800;
+  letter-spacing: -0.3px;
+  box-shadow: 0 8px 16px rgba(22, 34, 51, 0.16);
+  transition: transform var(--move-ms, 500ms) cubic-bezier(0.2, 0.7, 0.2, 1);
+  z-index: 1;
+}
+
+.yard-box.active {
+  z-index: 2;
+  outline: 3px solid #111827;
+  outline-offset: 2px;
+}
+
+@media (max-width: 980px) {
+  .yard-layout {
+    grid-template-columns: 1fr;
+  }
+}

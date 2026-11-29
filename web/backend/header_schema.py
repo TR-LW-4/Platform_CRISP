@@ -17,11 +17,14 @@ def parse_header(text: str) -> Dict[str, Dict]:
         parts = [part.strip() for part in line.split("---")]
         if len(parts) < 2 or not parts[0].isidentifier():
             continue
-        schema[parts[0]] = {
+        field = {
             "type": "str",
             "default": parts[1],
             "label": parts[2] if len(parts) > 2 else parts[0],
         }
+        if len(parts) > 3 and parts[3]:
+            field["options"] = [item.strip() for item in parts[3].split(",") if item.strip()]
+        schema[parts[0]] = field
     return schema
 
 

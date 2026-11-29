@@ -13,6 +13,22 @@ _ALGORITHMS: Dict[str, type] = {}
 
 _loaded = False
 
+_FOLDER_PROBLEM = {
+    "CRP_R": "CRP-R",
+    "CRP_U": "CRP-U",
+    "CRP_O_R": "CRP-O-R",
+    "CRP_O_U": "CRP-O-U",
+    "CRP_OG_R": "CRP-OG-R",
+    "CRP_OG_U": "CRP-OG-U",
+}
+
+def problems_for(cls) -> list:
+    written = getattr(cls, "compatible_problems", None)
+    if written:
+        return list(written)
+    parts = set(cls.__module__.split("."))
+    return [name for folder, name in _FOLDER_PROBLEM.items() if folder in parts]
+
 
 def _walk(package_name: str):
     try:
@@ -87,7 +103,7 @@ def get_algorithm_info() -> List[Dict]:
             "name": name,
             "category": getattr(cls, "category", "Unknown"),
             "description": getattr(cls, "description", ""),
-            "compatible_problems": getattr(cls, "compatible_problems", []),
+            "compatible_problems": problems_for(cls),
         }
         for name, cls in sorted(_ALGORITHMS.items())
     ]
@@ -97,8 +113,8 @@ def compatible_algorithms(problem_name: str) -> List[str]:
     _ensure_loaded()
     names = []
     for name, cls in _ALGORITHMS.items():
-        compat = getattr(cls, "compatible_problems", [])
-        if not compat or problem_name in compat:
+        compat = problems_for(cls)
+        if problem_name in compat:
             names.append(name)
     return sorted(names)
 

@@ -35,13 +35,6 @@ from .greedy import greedy
 from .pheromone import global_update, initial, local_update, reinitialise
 
 
-class Move:
-    def __init__(self, container, source, destination):
-        self.container = container
-        self.source = source
-        self.destination = destination
-
-
 class ACOU(Algorithm):
 
     def main(self):
@@ -84,28 +77,21 @@ class ACOU(Algorithm):
                 reinitialise(pheromone, best_cost, lower_bound, n_stacks)
                 idle = 0
             tau_min = global_update(pheromone, best, best_cost, lower_bound, rho, n_stacks)
-        return _decode(best, stacks, n_total)
+        return self.problem.replay(_decode(best, stacks, n_total))
 
 
 def _decode(solution, stacks, n_total):
-    state = [list(stack) for stack in stacks]
-    where = {container: index for index, stack in enumerate(state) for container in stack}
+    where = {container: index for index, stack in enumerate(stacks) for container in stack}
     by_target = {}
     for container, destination_label, _, target in solution:
         by_target.setdefault(target, []).append((container, destination_label))
 
-    moves = []
+    relocations = []
     for target in range(1, n_total + 1):
         for container, destination_label in by_target.get(target, []):
             source = where[container]
             destination = (where[destination_label] if destination_label <= n_total
                            else destination_label - n_total - 1)
-            moves.append(Move(container, (source, len(state[source])),
-                              (destination, len(state[destination]) + 1)))
-            state[source].pop()
-            state[destination].append(container)
+            relocations.append((source, destination))
             where[container] = destination
-        source = where[target]
-        moves.append(Move(target, (source, len(state[source])), None))
-        state[source].pop()
-    return moves
+    return relocations

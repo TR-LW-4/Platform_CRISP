@@ -44,7 +44,6 @@ export const api = {
     source: string
     queue: BenchmarkQueueBlock[]
     alpha?: string
-    first_only?: boolean
   }) =>
     request<ResolveBenchmarkResponse>('/api/benchmarks/resolve', {
       method: 'POST',
@@ -62,7 +61,6 @@ export const api = {
     instanceSource?: string
     benchmarkQueue?: BenchmarkQueueBlock[]
     zhuDupAlpha?: string
-    firstOnly?: boolean
   }) =>
     request<JobSummary>('/api/jobs', {
       method: 'POST',
@@ -74,7 +72,6 @@ export const api = {
         instance_source: payload.instanceSource ?? 'random',
         benchmark_queue: payload.benchmarkQueue ?? [],
         zhu_dup_alpha: payload.zhuDupAlpha,
-        first_only: payload.firstOnly ?? false,
       }),
     }),
   stopJob: (id: string) =>

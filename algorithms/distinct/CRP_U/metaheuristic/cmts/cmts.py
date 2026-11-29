@@ -27,13 +27,6 @@ from algorithms.distinct.CRP_U.operator import fb
 from .search import Search
 
 
-class Move:
-    def __init__(self, container, source, destination):
-        self.container = container
-        self.source = source
-        self.destination = destination
-
-
 class CMTS(Algorithm):
 
     def main(self):
@@ -48,7 +41,7 @@ class CMTS(Algorithm):
         sys.setrecursionlimit(max(sys.getrecursionlimit(), 20000))
         search = Search(max_tiers, time_limit, n_succ, cm_stop, max_flg_bb, max_gg)
         best = search.run(stacks, _greedy(stacks, max_tiers))
-        return _as_moves(stacks, best)
+        return self.problem.replay([(s, d) for s, d in best if d is not None])
 
 
 def _greedy(stacks, max_tiers):
@@ -67,18 +60,4 @@ def _greedy(stacks, max_tiers):
         source, destination = chosen
         state[destination].append(state[source].pop())
         moves.append(chosen)
-    return moves
-
-
-def _as_moves(stacks, steps):
-    state = [list(stack) for stack in stacks]
-    moves = []
-    for source, destination in steps:
-        tier = len(state[source])
-        container = state[source].pop()
-        if destination is None:
-            moves.append(Move(container, (source, tier), None))
-        else:
-            state[destination].append(container)
-            moves.append(Move(container, (source, tier), (destination, len(state[destination]))))
     return moves

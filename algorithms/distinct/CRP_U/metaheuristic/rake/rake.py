@@ -21,7 +21,7 @@ paper listed in the Reference section.
 from algorithms.ALGORITHM import Algorithm
 
 from .search import rake_search
-from .state import State, as_moves
+from .state import State
 
 
 class RakeSearch(Algorithm):
@@ -29,4 +29,5 @@ class RakeSearch(Algorithm):
     def main(self):
         width = self.parameter("width", 500, int)
         state = State(self.problem.stacks, self.problem.max_tiers)
-        return as_moves(self.problem.stacks, rake_search(state, width).ops)
+        ops = rake_search(state, width).ops
+        return self.problem.replay([(s, d) for s, d in ops if s != d])

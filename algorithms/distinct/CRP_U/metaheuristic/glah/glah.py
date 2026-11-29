@@ -22,13 +22,6 @@ from algorithms.distinct.CRP_U.LB.lb2_u import lb2_u
 from .lookahead import Lookahead, retrieve
 
 
-class Move:
-    def __init__(self, container, source, destination):
-        self.container = container
-        self.source = source
-        self.destination = destination
-
-
 class GLAH(Algorithm):
 
     def main(self):
@@ -54,18 +47,4 @@ class GLAH(Algorithm):
             retrieve(state, search.path)
         if search.best is None:
             raise ValueError("GLAH found no feasible solution")
-        return _as_moves(stacks, search.best)
-
-
-def _as_moves(stacks, steps):
-    state = [list(stack) for stack in stacks]
-    moves = []
-    for source, destination in steps:
-        tier = len(state[source])
-        container = state[source].pop()
-        if destination is None:
-            moves.append(Move(container, (source, tier), None))
-        else:
-            state[destination].append(container)
-            moves.append(Move(container, (source, tier), (destination, len(state[destination]))))
-    return moves
+        return self.problem.replay([(s, d) for s, d in search.best if d is not None])

@@ -22,13 +22,6 @@ from algorithms.ALGORITHM import Algorithm
 from .dp import opt_n
 
 
-class Move:
-    def __init__(self, container, source, destination):
-        self.container = container
-        self.source = source
-        self.destination = destination
-
-
 class OPTN(Algorithm):
 
     def main(self):
@@ -53,7 +46,7 @@ class OPTN(Algorithm):
                         relocations[container] = sum(1 for moved, _, destination in steps
                                                      if moved == container and destination is not None)
                         improvement = True
-        return _as_moves(stacks, steps)
+        return self.problem.replay([(s, d) for _, s, d in steps if d is not None])
 
 
 def _rollout(stacks, max_tiers, choose):
@@ -79,17 +72,3 @@ def _rollout(stacks, max_tiers, choose):
 def _lower_bounds(stacks):
     return {container: int(index > 0 and container > min(stack[:index]))
             for stack in stacks for index, container in enumerate(stack)}
-
-
-def _as_moves(stacks, steps):
-    state = [list(stack) for stack in stacks]
-    moves = []
-    for container, source, destination in steps:
-        tier = len(state[source])
-        state[source].pop()
-        if destination is None:
-            moves.append(Move(container, (source, tier), None))
-        else:
-            state[destination].append(container)
-            moves.append(Move(container, (source, tier), (destination, len(state[destination]))))
-    return moves

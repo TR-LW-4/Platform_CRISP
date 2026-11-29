@@ -11,14 +11,14 @@ import json
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Set
 
-from core.results.aggregate import (
+from web.aggregate import (
     SKIP_METRIC_KEYS,
     _layout_path_from_run,
     class_sort_key,
     summarize_run_dicts,
 )
 
-_DEFAULT_DIR = Path(__file__).resolve().parents[2] / "results"
+_DEFAULT_DIR = Path(__file__).resolve().parents[1] / "results"
 
 # Metrics where lower mean is better (highlight min).
 _LOWER_IS_BETTER = frozenset({

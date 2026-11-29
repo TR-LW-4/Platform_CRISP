@@ -1,6 +1,6 @@
 """
 Iterative deepening A* for CRP-R
-<2012> <exact> <restricted> <single-bay> <CRP-R>
+<2012> <tree> <restricted> <single-bay> <CRP-R>
 lb_mode --- lb3 --- Lower bound: lb1, lb2, or lb3
 probe_mode --- pr4 --- Probe heuristic: pr1, pr2, pr3, or pr4
 
@@ -23,13 +23,6 @@ from algorithms.ALGORITHM import Algorithm
 from .search import search
 
 
-class Move:
-    def __init__(self, container, source, destination):
-        self.container = container
-        self.source = source
-        self.destination = destination
-
-
 class IDA(Algorithm):
 
     def main(self):
@@ -39,19 +32,6 @@ class IDA(Algorithm):
             lb_mode=self.parameter("lb_mode", "lb3", str),
             probe_mode=self.parameter("probe_mode", "pr4", str),
         )
-        return _as_moves(self.problem.stacks, raw)
-
-
-def _as_moves(stacks, raw) -> list:
-    state = [list(stack) for stack in stacks]
-    moves = []
-    for container, source, destination in raw:
-        source_tier = len(state[source])
-        state[source].pop()
-        if destination is None:
-            moves.append(Move(container, (source, source_tier), None))
-            continue
-        landing = len(state[destination]) + 1
-        state[destination].append(container)
-        moves.append(Move(container, (source, source_tier), (destination, landing)))
-    return moves
+        return self.problem.replay(
+            (source, destination) for _, source, destination in raw if destination is not None
+        )
