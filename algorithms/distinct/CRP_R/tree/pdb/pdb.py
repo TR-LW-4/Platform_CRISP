@@ -1,6 +1,6 @@
 """
 Pattern database search for CRP-R
-<2016> <exact> <restricted> <single-bay> <CRP-R>
+<2016> <tree> <restricted> <single-bay> <CRP-R>
 cache_level --- 15 --- Node caching depth n (CC_n)
 pdb_depth --- 0 --- Pattern database size k in containers (PDB_k)
 max_cache_size --- 20000000 --- Maximum cached abstract states (Pmax_size)
@@ -27,13 +27,6 @@ from .levels import load_pdb
 from .search import search
 
 
-class Move:
-    def __init__(self, container, source, destination):
-        self.container = container
-        self.source = source
-        self.destination = destination
-
-
 class PDB(Algorithm):
 
     def main(self):
@@ -50,19 +43,6 @@ class PDB(Algorithm):
             max_cache_size=self.parameter("max_cache_size", 20000000, int),
             time_limit=self.parameter("time_limit", 0.0, float),
         )
-        return _as_moves(self.problem.stacks, raw)
-
-
-def _as_moves(stacks, raw) -> list:
-    state = [list(stack) for stack in stacks]
-    moves = []
-    for container, source, destination in raw:
-        source_tier = len(state[source])
-        state[source].pop()
-        if destination is None:
-            moves.append(Move(container, (source, source_tier), None))
-            continue
-        landing = len(state[destination]) + 1
-        state[destination].append(container)
-        moves.append(Move(container, (source, source_tier), (destination, landing)))
-    return moves
+        return self.problem.replay(
+            (source, destination) for _, source, destination in raw if destination is not None
+        )

@@ -197,7 +197,6 @@ export interface BenchmarkSourcesResponse {
 export interface ResolveBenchmarkResponse {
   count: number
   sample_paths: string[]
-  first_only: boolean
 }
 
 export interface ResultSummary {

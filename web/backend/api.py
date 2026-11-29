@@ -12,22 +12,22 @@ from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from core.registry import (
+from web.registry import (
     get_algorithm_class,
     get_algorithm_info,
     get_problem_class,
     get_problem_info,
 )
-from core.results.compare import (
+from web.compare import (
     compare_algorithms,
     delete_algorithm_folder,
     delete_result_file,
     list_result_folders,
 )
-from core.results.store import list_saved_runs, load_run
+from web.store import list_saved_runs, load_run
 from web.backend.header_schema import algorithm_config_schema
 from web.backend.benchmarks import (
-    SOURCE_RANDOM,
+    SOURCE_CASERTA,
     available_for_problem,
     resolve_paths,
     validate_source_for_problem,
@@ -77,47 +77,58 @@ class RunInput(BaseModel):
     algorithm_name: str
     problem_config: Dict[str, Any] = Field(default_factory=dict)
     algorithm_config: Dict[str, Any] = Field(default_factory=dict)
-    instance_source: str = SOURCE_RANDOM
+    instance_source: str = SOURCE_CASERTA
     benchmark_queue: List[Dict[str, Any]] = Field(default_factory=list)
     zhu_dup_alpha: Optional[str] = None
-    first_only: bool = False
 
 
 class ResolveInput(BaseModel):
     source: str
     queue: List[Dict[str, Any]] = Field(default_factory=list)
     alpha: Optional[str] = None
-    first_only: bool = False
+
+
+def _problem_config_schema(problem_cls: type) -> Dict[str, Dict[str, Any]]:
+    """Form fields from the simple attributes a problem class already declares."""
+    schema: Dict[str, Dict[str, Any]] = {}
+    for name, value in vars(problem_cls).items():
+        if name.startswith("_") or name in {"name", "description"}:
+            continue
+        if isinstance(value, bool):
+            kind = "bool"
+        elif isinstance(value, int):
+            kind = "int"
+        elif isinstance(value, float):
+            kind = "float"
+        elif isinstance(value, str):
+            kind = "str"
+        else:
+            continue
+        schema[name] = {"type": kind, "default": value, "label": name}
+    return schema
 
 
 def _algorithm_method_group(algorithm_cls: type) -> str:
     """Map package structure to a user-facing method family."""
-    parts = algorithm_cls.__module__.split(".")
-    if "solver_ip" in parts or (
-        "exact" in parts and "solver" in parts
-    ):
-        return "Solver / IP"
-    if "tree" in parts or (
-        "exact" in parts and "search" in parts
-    ):
-        return "Tree Search"
-    if "evolutionary" in parts:
-        return "Evolutionary"
+    parts = set(algorithm_cls.__module__.split("."))
+    if "tree" in parts:
+        return "Tree"
+    if "metaheuristic" in parts:
+        return "Metaheuristic"
     if "heuristic" in parts:
         return "Heuristic"
-    if "exact" in parts:
-        return "Exact"
-    return "Other"
 
 
 def _catalog() -> Dict[str, Any]:
     problems = []
     for info in get_problem_info():
+        if info["name"] == "BaseProblem":
+            continue
         problem_cls = get_problem_class(info["name"])
         problems.append({
             **json_safe(info),
             "config_schema": json_safe(
-                problem_cls.config_schema() if problem_cls is not None else {}
+                _problem_config_schema(problem_cls) if problem_cls is not None else {}
             ),
         })
 
@@ -130,6 +141,11 @@ def _catalog() -> Dict[str, Any]:
             **json_safe(info),
             "config_schema": json_safe(algorithm_config_schema(algorithm_cls)),
             "step_label": getattr(algorithm_cls, "step_label", "Step"),
+            "requires_solver": False,
+            "solver_backend": None,
+            "geometry": "single-bay",
+            "objectives": ["relocations", "crane_time"],
+            "fidelity": "faithful",
             "method_group": (
                 _algorithm_method_group(algorithm_cls)
                 if algorithm_cls is not None
@@ -199,8 +215,6 @@ def benchmarks_resolve(payload: ResolveInput):
         paths = resolve_paths(
             payload.source,
             payload.queue,
-            alpha=payload.alpha,
-            first_only=payload.first_only,
         )
     except (TypeError, ValueError, KeyError) as exc:
         raise HTTPException(422, str(exc)) from exc
@@ -208,7 +222,6 @@ def benchmarks_resolve(payload: ResolveInput):
     return {
         "count": len(paths),
         "sample_paths": sample,
-        "first_only": payload.first_only,
     }
 
 
@@ -228,28 +241,24 @@ def start_job(payload: RunInput):
     try:
         validate_source_for_problem(payload.problem_name, payload.instance_source)
         problem_values = _config_values(
-            problem_cls.config_schema(),
+            _problem_config_schema(problem_cls),
             payload.problem_config,
         )
         algorithm_values = _config_values(
             algorithm_config_schema(algorithm_cls),
             payload.algorithm_config,
         )
-        layout_paths = []
-        if payload.instance_source != SOURCE_RANDOM:
-            layout_paths = [
-                str(path)
-                for path in resolve_paths(
-                    payload.instance_source,
-                    payload.benchmark_queue,
-                    alpha=payload.zhu_dup_alpha,
-                    first_only=payload.first_only,
-                )
-            ]
-            if not layout_paths:
-                raise ValueError(
-                    "Instance list is empty — add height/size blocks before starting"
-                )
+        layout_paths = [
+            str(path)
+            for path in resolve_paths(
+                payload.instance_source,
+                payload.benchmark_queue,
+            )
+        ]
+        if not layout_paths:
+            raise ValueError(
+                "Instance list is empty — add height/size blocks before starting"
+            )
         job = manager.start(
             payload.problem_name,
             payload.algorithm_name,
@@ -404,7 +413,7 @@ def bench_summary_job(job_id: str):
         raise HTTPException(404, "Job not found (in-memory only; try From results on disk)")
     summary = job.batch_summary
     if not summary and job.result_files:
-        from core.results.aggregate import summarize_result_files
+        from web.aggregate import summarize_result_files
 
         summary = summarize_result_files(job.result_files)
     if not summary:

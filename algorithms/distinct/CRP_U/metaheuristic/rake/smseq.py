@@ -19,7 +19,7 @@ paper listed in the Reference section.
 from algorithms.ALGORITHM import Algorithm
 
 from .heuristic import smseq
-from .state import State, as_moves
+from .state import State
 
 
 class SmSEQ(Algorithm):
@@ -28,4 +28,5 @@ class SmSEQ(Algorithm):
         variant = self.parameter("variant", 2, int)
         condensation = self.parameter("condensation", "tricoire", str).lower()
         state = State(self.problem.stacks, self.problem.max_tiers)
-        return as_moves(self.problem.stacks, smseq(state, variant, condensation).ops)
+        ops = smseq(state, variant, condensation).ops
+        return self.problem.replay([(s, d) for s, d in ops if s != d])

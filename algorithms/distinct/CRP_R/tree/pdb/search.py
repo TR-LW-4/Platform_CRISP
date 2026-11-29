@@ -5,8 +5,8 @@ from __future__ import annotations
 import time
 from typing import Dict, List, Optional, Sequence, Tuple
 
-from algorithms.distinct.CRP_R.LB.lb3 import lb3
-from algorithms.distinct.CRP_R.operator import min_max, pr1, pr2, pr4
+from algorithms.distinct.CRP_R.utility.lb.lb3 import lb3
+from algorithms.distinct.CRP_R.utility.operator import min_max, pr1, pr2, pr4
 
 from .levels import abstract_key
 

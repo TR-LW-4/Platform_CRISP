@@ -13,29 +13,29 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
-from core.base_algorithm import ProgressRecord as AlgoProgress
-from core.benchmark_keys import LAYOUT_FILE_EXTRA_KEY
-from core.registry import (
+import importlib
+
+from web.registry import (
     compatible_algorithms,
     get_algorithm_class,
     get_algorithm_info,
     get_problem_class,
 )
-from core.results.aggregate import summarize_result_files
-from core.results.store import (
+from web.aggregate import summarize_result_files
+from web.store import (
+    LAYOUT_FILE_EXTRA_KEY,
     completed_layout_paths,
-    moves_from_records,
     result_path_for,
     save_run,
 )
 from web.backend.summary_pages import save_batch_summary_sidecar
 from web.backend.benchmarks import (
-    SOURCE_RANDOM,
-    problem_config_for_layout,
+    SOURCE_CASERTA,
+    SOURCE_STOW,
+    SOURCE_ZHU,
     source_tag,
     validate_source_for_problem,
 )
-from web.backend.config import algorithm_config, problem_config
 from web.backend.serialization import json_safe, progress_to_json
 
 
@@ -53,75 +53,6 @@ class WorkerFailure:
     traceback_text: str
 
 
-class _BatchProgressQueue:
-    """Remap per-file progress onto a batch progress bar and tee for save_run."""
-
-    def __init__(
-        self,
-        outer,
-        *,
-        batch_index: int,
-        batch_total: int,
-        layout_file: str,
-        buffer: List[Any],
-    ) -> None:
-        self._outer = outer
-        self._batch_index = batch_index
-        self._batch_total = batch_total
-        self._layout_file = layout_file
-        self._buffer = buffer
-
-    def put(self, item, block: bool = True, timeout=None) -> None:
-        remapped = self._remap(item)
-        self._buffer.append(item)
-        self._outer.put(remapped, block=block, timeout=timeout)
-
-    def put_nowait(self, item) -> None:
-        remapped = self._remap(item)
-        self._buffer.append(item)
-        try:
-            self._outer.put_nowait(remapped)
-        except Exception:
-            pass
-
-    def _remap(self, item: Any) -> Any:
-        if isinstance(item, AlgoProgress):
-            local = float(item.progress)
-            progress = (self._batch_index + max(0.0, min(1.0, local))) / max(
-                1, self._batch_total
-            )
-            extra = dict(item.extra or {})
-            extra.update({
-                "batch_index": self._batch_index,
-                "batch_total": self._batch_total,
-                "layout_file": self._layout_file,
-            })
-            return AlgoProgress(
-                step=item.step,
-                metric=item.metric,
-                metrics=item.metrics,
-                best_metric=item.best_metric,
-                progress=min(progress, 1.0),
-                yard_snapshot=item.yard_snapshot,
-                extra=extra,
-            )
-        if isinstance(item, dict):
-            remapped = dict(item)
-            local = float(remapped.get("progress", 0.0))
-            remapped["progress"] = (
-                self._batch_index + max(0.0, min(1.0, local))
-            ) / max(1, self._batch_total)
-            extra = dict(remapped.get("extra") or {})
-            extra.update({
-                "batch_index": self._batch_index,
-                "batch_total": self._batch_total,
-                "layout_file": self._layout_file,
-            })
-            remapped["extra"] = extra
-            return remapped
-        return item
-
-
 def _save_layout_run(
     *,
     problem_name: str,
@@ -131,32 +62,14 @@ def _save_layout_run(
     source: str,
     problem_values: Dict[str, Any],
     algorithm_values: Dict[str, Any],
-    records: Sequence[Any],
+    record: Dict[str, Any],
 ) -> Optional[str]:
-    if not records:
-        return None
-    final = records[-1]
-    if isinstance(final, dict):
-        metrics = final.get("metrics", {})
-        history = [
-            {
-                "step": r.get("step", 0),
-                "metric": r.get("metric", 0.0),
-                "metrics": r.get("metrics", {}),
-            }
-            for r in records
-            if isinstance(r, dict)
-        ]
-    else:
-        metrics = getattr(final, "metrics", {})
-        history = [
-            {
-                "step": getattr(r, "step", 0),
-                "metric": getattr(r, "metric", 0.0),
-                "metrics": getattr(r, "metrics", {}),
-            }
-            for r in records
-        ]
+    metrics = record.get("metrics", {})
+    history = [{
+        "step": record.get("step", 0),
+        "metric": record.get("metric", 0.0),
+        "metrics": metrics,
+    }]
     prob_save = {
         **problem_values,
         LAYOUT_FILE_EXTRA_KEY: str(layout_path),
@@ -171,7 +84,7 @@ def _save_layout_run(
         algo_config=algorithm_values,
         metrics=metrics,
         history=history,
-        moves=moves_from_records(list(records)),
+        moves=record.get("moves"),
     )
     return str(path)
 
@@ -194,7 +107,7 @@ def _worker_main(
     algorithm_values: Dict[str, Any],
     result_queue,
     stop_event,
-    instance_source: str = SOURCE_RANDOM,
+    instance_source: str = SOURCE_CASERTA,
     layout_paths: Optional[List[str]] = None,
     category: str = "Unknown",
     skip_paths: Optional[List[str]] = None,
@@ -208,21 +121,21 @@ def _worker_main(
         if algorithm_cls is None:
             raise LookupError(f"Unknown algorithm: {algorithm_name}")
 
-        algorithm_cfg = algorithm_config(algorithm_values)
         paths = [Path(p) for p in (layout_paths or [])]
         skip = {str(Path(p)) for p in (skip_paths or [])}
-
         if not paths:
-            problem_cfg = problem_config(problem_values)
-            algorithm = algorithm_cls(config=algorithm_cfg)
+            raise ValueError(
+                "Choose a Caserta, Zhu, or CRP-Stow layout before starting"
+            )
 
-            def factory():
-                return problem_cls(config=problem_cfg)
-
-            algorithm.train(factory, result_queue, stop_event)
-            result_queue.put(WorkerFinished(), timeout=2)
-            return
-
+        if instance_source == SOURCE_STOW:
+            reader_name = "stow"
+        elif instance_source == SOURCE_ZHU:
+            reader_name = "zhu"
+        else:
+            reader_name = "caserta"
+        reader = importlib.import_module(f"benchmark.{reader_name}")
+        config = type("Config", (), {"extra": dict(algorithm_values)})()
         result_files: List[str] = []
         batch_total = len(paths)
         for index, layout_path in enumerate(paths):
@@ -230,29 +143,36 @@ def _worker_main(
                 break
             if str(layout_path) in skip:
                 continue
-            problem_cfg = problem_config_for_layout(
-                instance_source,
-                layout_path,
-                problem_values,
-            )
-            algorithm = algorithm_cls(config=algorithm_cfg)
-            buffer: List[Any] = []
-            proxy = _BatchProgressQueue(
-                result_queue,
-                batch_index=index,
-                batch_total=batch_total,
-                layout_file=str(layout_path),
-                buffer=buffer,
-            )
-
-            def factory(_cfg=problem_cfg):
-                return problem_cls(config=_cfg)
-
-            algorithm.train(factory, proxy, stop_event)
-            # Interrupted instance is unfinished: drop the buffer and continue
-            # later from this same layout file.
-            if stop_event.is_set():
-                break
+            problem = problem_cls(**reader.read_layout(layout_path))
+            for name, value in problem_values.items():
+                if hasattr(problem, name):
+                    current = getattr(problem, name)
+                    setattr(problem, name, type(current)(value))
+            algorithm = algorithm_cls(config)
+            steps, metric = algorithm.solve(problem)
+            moves = [
+                {
+                    "container": step.container,
+                    "source": step.source,
+                    "destination": step.destination,
+                }
+                for step in (steps or [])
+            ]
+            record = {
+                "step": index + 1,
+                "metric": metric.get("relocations", 0.0),
+                "metrics": metric,
+                "best_metric": metric.get("relocations", 0.0),
+                "progress": (index + 1) / batch_total,
+                "yard_snapshot": None,
+                "extra": {
+                    "layout_file": str(layout_path),
+                    "batch_index": index,
+                    "batch_total": batch_total,
+                },
+                "moves": moves,
+            }
+            result_queue.put(record)
             saved = _save_layout_run(
                 problem_name=problem_name,
                 algorithm_name=algorithm_name,
@@ -261,7 +181,7 @@ def _worker_main(
                 source=instance_source,
                 problem_values=problem_values,
                 algorithm_values=algorithm_values,
-                records=buffer,
+                record=record,
             )
             if saved:
                 result_files.append(saved)
@@ -292,7 +212,7 @@ class Job:
     category: str
     problem_config: Dict[str, Any]
     algorithm_config: Dict[str, Any]
-    instance_source: str = SOURCE_RANDOM
+    instance_source: str = SOURCE_CASERTA
     layout_paths: List[str] = field(default_factory=list)
     status: str = "starting"
     created_at: str = field(default_factory=_utc_now)
@@ -382,7 +302,7 @@ class JobManager:
         problem_values: Dict[str, Any],
         algorithm_values: Dict[str, Any],
         *,
-        instance_source: str = SOURCE_RANDOM,
+        instance_source: str = SOURCE_CASERTA,
         layout_paths: Optional[Sequence[str]] = None,
     ) -> Job:
         if get_problem_class(problem_name) is None:
@@ -395,10 +315,8 @@ class JobManager:
             )
         validate_source_for_problem(problem_name, instance_source)
         paths = [str(Path(p)) for p in (layout_paths or [])]
-        if instance_source != SOURCE_RANDOM and not paths:
+        if not paths:
             raise ValueError("Benchmark run requires at least one layout file")
-        if instance_source == SOURCE_RANDOM:
-            paths = []
 
         category = self._algorithm_categories.get(algorithm_name, "Unknown")
         job = Job(
@@ -674,41 +592,9 @@ class JobManager:
                 job.error = f"Worker exited unexpectedly with code {exit_code}."
             else:
                 job.status = "completed"
-                if job.instance_source == SOURCE_RANDOM:
-                    self._save_completed(job)
             job.finished_at = _utc_now()
 
         try:
             job.result_queue.close()
         except Exception:
             pass
-
-    @staticmethod
-    def _save_completed(job: Job) -> None:
-        if not job.records:
-            return
-        final = job.records[-1]
-        history = [
-            {
-                "step": record["step"],
-                "metric": record["metric"],
-                "metrics": record["metrics"],
-            }
-            for record in job.records
-        ]
-        try:
-            path = save_run(
-                problem=job.problem_name,
-                algorithm=job.algorithm_name,
-                category=job.category,
-                seed=int(job.problem_config.get("seed", 0)),
-                prob_config=job.problem_config,
-                algo_config=job.algorithm_config,
-                metrics=final["metrics"],
-                history=history,
-                moves=moves_from_records(job.records),
-            )
-            job.result_file = str(path)
-            job.result_files = [str(path)]
-        except Exception as exc:
-            job.error = f"Run completed, but result saving failed: {exc}"

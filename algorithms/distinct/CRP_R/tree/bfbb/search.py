@@ -6,7 +6,7 @@ import heapq
 import itertools
 from typing import List, Optional, Sequence
 
-from algorithms.distinct.CRP_R.LB.lb2 import lb2
+from algorithms.distinct.CRP_R.utility.lb.lb2 import lb2
 
 
 class Move:

@@ -1,4 +1,5 @@
 import time
+from problems.CRANE import crane_time
 
 class Algorithm:
     """
@@ -27,13 +28,10 @@ class Algorithm:
         self.problem = problem
         self.starttime = time.perf_counter()
         self.result = self.main()
-        
-        
         relocations = sum(1 for step in self.result if step.destination is not None)
-        print(relocations)
         self.metric = {
             "relocations": float(relocations),
-            "crane_time": 0.0,
+            "crane_time": crane_time(self.result, problem.max_tiers),
             "runtime": time.perf_counter() - self.starttime,
         }
         return self.result, self.metric

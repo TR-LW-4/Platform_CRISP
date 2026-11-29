@@ -41,11 +41,26 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
-from core.benchmark_keys import LAYOUT_FILE_EXTRA_KEY, layout_path_from_extra
-from core.move_export import moves_from_final_record
+LAYOUT_FILE_EXTRA_KEY = "layout_file_path"
+_LAYOUT_KEYS = ("layout_file_path", "layout_file", "caserta_dat_path")
+
+
+def layout_path_from_extra(extra: Mapping[str, Any]) -> Optional[str]:
+    for key in _LAYOUT_KEYS:
+        if extra.get(key):
+            return str(extra[key])
+    return None
+
+
+def moves_from_final_record(record: Any) -> Optional[List[Dict[str, Any]]]:
+    if isinstance(record, dict):
+        moves = record.get("moves")
+    else:
+        moves = getattr(record, "moves", None)
+    return moves if isinstance(moves, list) else None
 
 # Default results directory (project root, i.e. the parent of core/)
-_DEFAULT_DIR = Path(__file__).resolve().parents[2] / "results"
+_DEFAULT_DIR = Path("/tmp/crisp-results")
 
 _CASERTA_RE = re.compile(
     r"^data(?P<h>\d+)-(?P<w>\d+)-(?P<iid>\d+)\.dat$",
@@ -61,6 +76,16 @@ _STOW_RE = re.compile(
 
 def _safe_token(name: str) -> str:
     return name.replace(" ", "_").replace("/", "-")
+
+def _run_name(algorithm: str, algo_config: Optional[Mapping[str, Any]]) -> str:
+    if algorithm != "Rollout":
+        return algorithm
+    operator = ""
+    if isinstance(algo_config, Mapping):
+        operator = str(algo_config.get("operator") or "").strip()
+    if not operator:
+        return algorithm
+    return f"{algorithm}_{_safe_token(operator)}"
 
 
 def _objective_result_suffix(

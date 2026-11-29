@@ -8,15 +8,14 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
-from core.results.aggregate import (
+from web.aggregate import (
     SKIP_METRIC_KEYS,
     summarize_result_files,
     summarize_run_dicts,
 )
-from core.results.store import load_run
+from web.store import load_run
 
-_RESULTS_ROOT = Path(__file__).resolve().parents[2] / "results"
-
+_RESULTS_ROOT = Path("/tmp/crisp-results")
 
 def results_root() -> Path:
     return _RESULTS_ROOT

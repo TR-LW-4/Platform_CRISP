@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import List, Sequence
 
-from algorithms.distinct.CRP_R.LB.lb1 import lb1
+from algorithms.distinct.CRP_R.utility.lb.lb1 import lb1
 
 
 class Move:

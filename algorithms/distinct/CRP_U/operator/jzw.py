@@ -1,6 +1,5 @@
 """
-JZW relocation rule for CRP-U
-
+JZW relocation rule for CRP-Us
 ------------------------------- Reference --------------------------------
 B. Jin, W. Zhu, A. Lim,
 "Solving the container relocation problem by an improved greedy look-ahead

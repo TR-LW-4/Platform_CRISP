@@ -87,24 +87,3 @@ class State:
             self.stacks[source].append(item)
             self.where[item] = source
             self.relocations -= 1
-
-
-class Move:
-    def __init__(self, container, source, destination):
-        self.container = container
-        self.source = source
-        self.destination = destination
-
-
-def as_moves(stacks, ops):
-    state = [list(stack) for stack in stacks]
-    moves = []
-    for source, destination in ops:
-        tier = len(state[source])
-        container = state[source].pop()
-        if source == destination:
-            moves.append(Move(container, (source, tier), None))
-        else:
-            state[destination].append(container)
-            moves.append(Move(container, (source, tier), (destination, len(state[destination]))))
-    return moves

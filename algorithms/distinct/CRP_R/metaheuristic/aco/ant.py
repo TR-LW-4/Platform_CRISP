@@ -9,7 +9,7 @@ from typing import List, Optional, Tuple
 
 import numpy as np
 
-from algorithms.distinct.CRP_R.LB.lb1 import lb1
+from algorithms.distinct.CRP_R.utility.lb.lb1 import lb1
 from .scoring import dif
 from .pheromone import Solution
 

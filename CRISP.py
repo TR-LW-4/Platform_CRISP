@@ -71,14 +71,7 @@ def main() -> None:
     reader = importlib.import_module(f"benchmark.{args.benchmark}")
     for path in reader.layout_paths(args.benchmark, args.size):
         data = reader.read_layout(path)
-        problem = Pro(
-            num_bays=data["num_bays"],
-            num_rows=data["num_rows"],
-            max_tiers=data["max_tiers"],
-            num_containers=data["num_containers"],
-            stacks=data["stacks"],
-            retrieval_order=data["retrieval_order"],
-        )
+        problem = Pro(**data)
         for name, value in problem_extra.items():
             if hasattr(problem, name):
                 setattr(problem, name, type(getattr(problem, name))(value))

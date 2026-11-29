@@ -1,52 +1,25 @@
-"""Benchmark dataset indexes for the Web workbench (no algorithm changes)."""
-
 from __future__ import annotations
 
+import re
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Mapping, Sequence
 
-from core.benchmarks.caserta import (
-    CASERTA_HEIGHT_WHITELIST,
-    DEFAULT_CASERTA_DIR,
-    collect_paths_from_hw_queue,
-    index_ws_by_height,
-    problem_config_for_caserta_dat,
-)
-from core.benchmarks.zhu import (
-    DEFAULT_ZHU_DIR,
-    ZHU_HEIGHT_WHITELIST,
-    collect_paths_from_zhu_queue,
-    index_sn_pairs_by_height,
-    problem_config_for_zhu_txt,
-)
-from core.benchmarks.zhu_duplicate import (
-    DEFAULT_ZHU_DUP_DIR,
-    ZHU_DUP_ALPHAS,
-    ZHU_DUP_HEIGHT_WHITELIST,
-    collect_paths_from_zhu_dup_queue,
-    index_sn_pairs_by_height_dup,
-    problem_config_for_zhu_dup_txt,
-)
-from core.benchmarks.stow import (
-    DEFAULT_STOW_DIR,
-    collect_paths_from_stow_queue,
-    index_classes_by_min_vessel_height,
-    problem_config_for_stow_pro,
-)
 
-BENCH_PROBLEMS = frozenset({"CRP-R", "CRP-U"})
-BENCH_DUP_PROBLEMS = frozenset({"CRP-D"})
-BENCH_STOW_PROBLEMS = frozenset({"CRP-Stow"})
-CASERTA_ONLY_PROBLEMS = frozenset({"CRP-Time"})
-CASERTA_PROBLEMS = BENCH_PROBLEMS | CASERTA_ONLY_PROBLEMS
-# These problems only accept Caserta / Zhu / ZhuDup files — no random layouts.
-NO_RANDOM_PROBLEMS = BENCH_PROBLEMS | BENCH_DUP_PROBLEMS | CASERTA_ONLY_PROBLEMS
-
-SOURCE_RANDOM = "random"
 SOURCE_CASERTA = "caserta"
 SOURCE_ZHU = "zhu"
-SOURCE_ZHU_DUP = "zhu_dup"
 SOURCE_STOW = "crp_stow"
+
+_CASERTA_RE = re.compile(
+    r"^data(?P<h>\d+)-(?P<w>\d+)-(?P<iid>\d+)\.dat$",
+    re.IGNORECASE,
+)
+_STOW_RE = re.compile(
+    r"^Bay-(?P<a>\d+)-(?P<vs>\d+)-(?P<ys>\d+)-(?P<yt>\d+)"
+    r"_(?P<seed>\d+)\.pro$",
+    re.IGNORECASE,
+)
+_STOW_PROBLEMS = frozenset({"CRP-Stow"})
+_ZHU_PROBLEMS = frozenset({"CRP-R", "CRP-U"})
 
 
 def _project_root() -> Path:
@@ -54,95 +27,118 @@ def _project_root() -> Path:
 
 
 def caserta_root() -> Path:
-    return DEFAULT_CASERTA_DIR if DEFAULT_CASERTA_DIR.is_dir() else _project_root() / "benchmark" / "Caserta_dataset"
-
-
-def zhu_root() -> Path:
-    return DEFAULT_ZHU_DIR if DEFAULT_ZHU_DIR.is_dir() else _project_root() / "benchmark" / "Zhu_dataset"
-
-
-def dup_root() -> Path:
-    return DEFAULT_ZHU_DUP_DIR if DEFAULT_ZHU_DUP_DIR.is_dir() else _project_root() / "benchmark" / "dup_dataset"
+    return _project_root() / "benchmark" / "Caserta_dataset"
 
 
 def stow_root() -> Path:
-    return (
-        DEFAULT_STOW_DIR
-        if DEFAULT_STOW_DIR.is_dir()
-        else _project_root() / "benchmark" / "crp_stow" / "Data" / "Gen"
-    )
+    return _project_root() / "benchmark" / "crp_stow"
+
+
+def zhu_root() -> Path:
+    return _project_root() / "benchmark" / "Zhu_dataset"
+
+
+def _caserta_index() -> Dict[int, Dict[int, List[Path]]]:
+    index: Dict[int, Dict[int, List[Path]]] = {}
+    root = caserta_root()
+    if not root.is_dir():
+        return index
+    for path in root.rglob("*.dat"):
+        match = _CASERTA_RE.match(path.name)
+        if not match:
+            continue
+        height = int(match.group("h"))
+        width = int(match.group("w"))
+        index.setdefault(height, {}).setdefault(width, []).append(path)
+    for widths in index.values():
+        for paths in widths.values():
+            paths.sort()
+    return index
+
+
+def _stow_index() -> Dict[int, Dict[tuple, List[Path]]]:
+    index: Dict[int, Dict[tuple, List[Path]]] = {}
+    root = stow_root()
+    if not root.is_dir():
+        return index
+    for path in root.rglob("*.pro"):
+        match = _STOW_RE.match(path.name)
+        if not match:
+            continue
+        key = (
+            int(match.group("vs")),
+            int(match.group("ys")),
+            int(match.group("yt")),
+        )
+        index.setdefault(int(match.group("a")), {}).setdefault(key, []).append(path)
+    for classes in index.values():
+        for paths in classes.values():
+            paths.sort(key=lambda item: int(item.stem.rsplit("_", 1)[-1]))
+    return index
+
+
+def _zhu_index() -> Dict[int, Dict[tuple, List[Path]]]:
+    index: Dict[int, Dict[tuple, List[Path]]] = {}
+    root = zhu_root()
+    if not root.is_dir():
+        return index
+    for folder in root.iterdir():
+        if not folder.is_dir():
+            continue
+        parts = folder.name.split("-")
+        if len(parts) != 3 or not all(part.isdigit() for part in parts):
+            continue
+        height, stacks, containers = (int(part) for part in parts)
+        paths = sorted(folder.glob("*.txt"), key=lambda path: int(path.stem))
+        index.setdefault(height, {})[(stacks, containers)] = paths
+    return index
+
+
+def _caserta_source() -> Dict[str, Any]:
+    by_height = _caserta_index()
+    heights = sorted(by_height)
+    return {
+        "id": SOURCE_CASERTA,
+        "label": "Caserta Benchmark",
+        "available": bool(heights),
+        "heights": heights,
+        "ws_by_height": {
+            str(height): sorted(by_height[height])
+            for height in heights
+        },
+        "caption": (
+            "Filename data[H]-[w]-[id].dat. Select height H and one or more "
+            "stack counts w, then add to the instance list."
+        ),
+    }
+
+
+def _zhu_source() -> Dict[str, Any]:
+    by_height = _zhu_index()
+    heights = sorted(by_height)
+    return {
+        "id": SOURCE_ZHU,
+        "label": "Zhu Benchmark",
+        "available": bool(heights),
+        "heights": heights,
+        "sn_by_height": {
+            str(height): [
+                {"s": stacks, "n": containers}
+                for stacks, containers in sorted(by_height[height])
+            ]
+            for height in heights
+        },
+        "caption": (
+            "Folders named H-S-N. Select height H and one or more (S, N) "
+            "scales; every .txt in each selected folder is included."
+        ),
+    }
 
 
 def available_for_problem(problem_name: str) -> Dict[str, Any]:
-    """Return selectable instance sources and indexes for one problem."""
     sources: List[Dict[str, Any]] = []
-    if problem_name not in NO_RANDOM_PROBLEMS:
-        sources.append({
-            "id": SOURCE_RANDOM,
-            "label": "Random Layout",
-            "available": True,
-        })
-
-    if problem_name in CASERTA_PROBLEMS:
-        ws_by_height = index_ws_by_height(caserta_root())
-        heights = [h for h in CASERTA_HEIGHT_WHITELIST if h in ws_by_height]
-        sources.append({
-            "id": SOURCE_CASERTA,
-            "label": "Caserta Benchmark",
-            "available": bool(heights),
-            "heights": heights,
-            "ws_by_height": {str(h): ws_by_height[h] for h in heights},
-            "caption": (
-                "Filename data[H]-[w]-[id].dat. Select height H and one or more "
-                "stack counts w, then add to the instance list."
-            ),
-        })
-
-    if problem_name in BENCH_PROBLEMS:
-        sn_by_height = index_sn_pairs_by_height(zhu_root())
-        zhu_heights = [h for h in ZHU_HEIGHT_WHITELIST if h in sn_by_height]
-        sources.append({
-            "id": SOURCE_ZHU,
-            "label": "Zhu Benchmark",
-            "available": bool(zhu_heights),
-            "heights": zhu_heights,
-            "sn_by_height": {
-                str(h): [{"s": s, "n": n} for s, n in sn_by_height[h]]
-                for h in zhu_heights
-            },
-            "caption": (
-                "Folders named H-S-N. Select height H and one or more (S, N) "
-                "scales; every .txt in each selected folder is included."
-            ),
-        })
-
-    if problem_name in BENCH_DUP_PROBLEMS:
-        alphas = [a for a in ZHU_DUP_ALPHAS if (dup_root() / a).is_dir()]
-        alpha_indexes: Dict[str, Any] = {}
-        for alpha in alphas:
-            sn = index_sn_pairs_by_height_dup(dup_root(), alpha)
-            heights = [h for h in ZHU_DUP_HEIGHT_WHITELIST if h in sn]
-            alpha_indexes[alpha] = {
-                "heights": heights,
-                "sn_by_height": {
-                    str(h): [{"s": s, "n": n} for s, n in sn[h]]
-                    for h in heights
-                },
-            }
-        sources.append({
-            "id": SOURCE_ZHU_DUP,
-            "label": "Zhu Dup Benchmark",
-            "available": any(item["heights"] for item in alpha_indexes.values()),
-            "alphas": alphas,
-            "alpha_indexes": alpha_indexes,
-            "caption": (
-                "Directory dup_dataset/{alpha}/{H-S-N}. Select alpha, height H, "
-                "and one or more (S, N) scales."
-            ),
-        })
-
-    if problem_name in BENCH_STOW_PROBLEMS:
-        classes_by_a = index_classes_by_min_vessel_height(stow_root())
+    if problem_name in _STOW_PROBLEMS:
+        classes_by_a = _stow_index()
         heights = sorted(classes_by_a)
         sources.append({
             "id": SOURCE_STOW,
@@ -150,158 +146,70 @@ def available_for_problem(problem_name: str) -> Dict[str, Any]:
             "available": bool(heights),
             "heights": heights,
             "stow_classes_by_height": {
-                str(a): [
+                str(height): [
                     {"vs": vs, "ys": ys, "yt": yt}
-                    for vs, ys, yt in classes_by_a[a]
+                    for vs, ys, yt in sorted(classes_by_a[height])
                 ]
-                for a in heights
+                for height in heights
             },
             "caption": (
                 "Official Jovanović BRLP .pro files. Select minimum vessel "
-                "height A and one or more (VS, YS, YT) classes; each class "
-                "contains 40 instances."
+                "height A and one or more (VS, YS, YT) classes."
             ),
         })
-
-    return {
-        "problem_name": problem_name,
-        "sources": sources,
-        "notes": (
-            "Caserta supports CRP-R, CRP-U and CRP-Time; Zhu supports CRP-R "
-            "and CRP-U; ZhuDup supports CRP-D; the official BRLP .pro set "
-            "supports CRP-Stow."
-            if problem_name not in NO_RANDOM_PROBLEMS
-            else None
-        ),
-    }
-
-
-def _normalize_hw_queue(queue: Sequence[Mapping[str, Any]]) -> List[Dict[str, Any]]:
-    out: List[Dict[str, Any]] = []
-    for block in queue:
-        h = int(block["h"])
-        ws = sorted({int(w) for w in block.get("ws", [])})
-        if ws:
-            out.append({"h": h, "ws": ws})
-    return out
-
-
-def _normalize_sn_queue(queue: Sequence[Mapping[str, Any]]) -> List[Dict[str, Any]]:
-    out: List[Dict[str, Any]] = []
-    for block in queue:
-        h = int(block["h"])
-        pairs: List[Tuple[int, int]] = []
-        for pair in block.get("sn_pairs", []):
-            if isinstance(pair, Mapping):
-                pairs.append((int(pair["s"]), int(pair["n"])))
-            else:
-                pairs.append((int(pair[0]), int(pair[1])))
-        if pairs:
-            out.append({"h": h, "sn_pairs": sorted(set(pairs))})
-    return out
-
-
-def _normalize_stow_queue(
-    queue: Sequence[Mapping[str, Any]],
-) -> List[Dict[str, Any]]:
-    out: List[Dict[str, Any]] = []
-    for block in queue:
-        a = int(block["h"])
-        classes = {
-            (
-                int(item["vs"]),
-                int(item["ys"]),
-                int(item["yt"]),
-            )
-            for item in block.get("stow_classes", [])
-        }
-        if classes:
-            out.append({
-                "h": a,
-                "stow_classes": [
-                    {"vs": vs, "ys": ys, "yt": yt}
-                    for vs, ys, yt in sorted(classes)
-                ],
-            })
-    return out
+    else:
+        sources.append(_caserta_source())
+        if problem_name in _ZHU_PROBLEMS:
+            sources.append(_zhu_source())
+    return {"problem_name": problem_name, "sources": sources}
 
 
 def resolve_paths(
     source: str,
     queue: Sequence[Mapping[str, Any]],
-    alpha: Optional[str] = None,
-    first_only: bool = False,
 ) -> List[Path]:
-    """Materialize layout paths from a GUI instance queue."""
+    paths: List[Path] = []
     if source == SOURCE_CASERTA:
-        paths = collect_paths_from_hw_queue(caserta_root(), _normalize_hw_queue(queue))
+        index = _caserta_index()
+        for block in queue:
+            height = int(block["h"])
+            for width in sorted({int(item) for item in block.get("ws", [])}):
+                paths.extend(index.get(height, {}).get(width, []))
     elif source == SOURCE_ZHU:
-        paths = collect_paths_from_zhu_queue(zhu_root(), _normalize_sn_queue(queue))
-    elif source == SOURCE_ZHU_DUP:
-        chosen = alpha or (ZHU_DUP_ALPHAS[0] if ZHU_DUP_ALPHAS else "alpha=0.2")
-        paths = collect_paths_from_zhu_dup_queue(
-            dup_root(),
-            _normalize_sn_queue(queue),
-            chosen,
-        )
+        index = _zhu_index()
+        for block in queue:
+            height = int(block["h"])
+            classes = index.get(height, {})
+            for item in block.get("sn_pairs", []):
+                key = (int(item["s"]), int(item["n"]))
+                paths.extend(classes.get(key, []))
     elif source == SOURCE_STOW:
-        paths = collect_paths_from_stow_queue(
-            stow_root(),
-            _normalize_stow_queue(queue),
-        )
-    else:
-        return []
-    if first_only and paths:
-        return paths[:1]
+        index = _stow_index()
+        for block in queue:
+            height = int(block["h"])
+            classes = index.get(height, {})
+            for item in block.get("stow_classes", []):
+                key = (int(item["vs"]), int(item["ys"]), int(item["yt"]))
+                paths.extend(classes.get(key, []))
     return paths
-
-
-def problem_config_for_layout(
-    source: str,
-    layout_path: Path,
-    problem_values: Mapping[str, Any],
-):
-    """Build ProblemConfig for one benchmark layout file."""
-    params = dict(problem_values)
-    if source == SOURCE_ZHU_DUP:
-        return problem_config_for_zhu_dup_txt(layout_path, params)
-    if source == SOURCE_ZHU:
-        return problem_config_for_zhu_txt(layout_path, params)
-    if source == SOURCE_STOW:
-        return problem_config_for_stow_pro(layout_path, params)
-    return problem_config_for_caserta_dat(layout_path, params)
 
 
 def source_tag(source: str) -> str:
     return {
         SOURCE_CASERTA: "caserta_batch",
         SOURCE_ZHU: "zhu_batch",
-        SOURCE_ZHU_DUP: "zhu_dup_batch",
         SOURCE_STOW: "crp_stow_batch",
     }.get(source, source)
 
 
 def validate_source_for_problem(problem_name: str, source: str) -> None:
-    if source == SOURCE_RANDOM:
-        if problem_name in NO_RANDOM_PROBLEMS:
-            raise ValueError(
-                f"{problem_name} uses standard benchmark instances only "
-                "(Caserta/Zhu for CRP-R/U, Caserta for CRP-Time, ZhuDup for CRP-D)"
-            )
-        return
-    if source == SOURCE_CASERTA and problem_name not in CASERTA_PROBLEMS:
-        raise ValueError("caserta benchmark requires CRP-R, CRP-U or CRP-Time")
-    if source == SOURCE_ZHU and problem_name not in BENCH_PROBLEMS:
-        raise ValueError("zhu benchmark requires CRP-R or CRP-U")
-    if source == SOURCE_ZHU_DUP and problem_name not in BENCH_DUP_PROBLEMS:
-        raise ValueError("zhu_dup benchmark requires CRP-D")
-    if source == SOURCE_STOW and problem_name not in BENCH_STOW_PROBLEMS:
-        raise ValueError("crp_stow benchmark requires CRP-Stow")
-    if source not in {
-        SOURCE_RANDOM,
-        SOURCE_CASERTA,
-        SOURCE_ZHU,
-        SOURCE_ZHU_DUP,
-        SOURCE_STOW,
-    }:
-        raise ValueError(f"Unknown instance source: {source}")
+    if problem_name in _STOW_PROBLEMS:
+        allowed = {SOURCE_STOW}
+    elif problem_name in _ZHU_PROBLEMS:
+        allowed = {SOURCE_CASERTA, SOURCE_ZHU}
+    else:
+        allowed = {SOURCE_CASERTA}
+    if source not in allowed:
+        raise ValueError(
+            f"{problem_name} uses {', '.join(sorted(allowed))} in this copy"
+        )

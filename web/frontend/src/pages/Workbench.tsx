@@ -2,11 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api'
 import { defaultsFor } from '../config'
 import { InstanceSourcePanel } from '../components/InstanceSourcePanel'
-import { MetricChart } from '../components/MetricChart'
 import { ParameterForm } from '../components/ParameterForm'
+import { YardPage } from '../demo/YardPage'
 import type {
-  AlgorithmFidelity,
-  AlgorithmGeometry,
   AlgorithmInfo,
   BatchClassSummary,
   BenchmarkQueueBlock,
@@ -14,11 +12,11 @@ import type {
   ConfigValues,
   JobStatus,
   JobSummary,
-  ProgressRecord,
 } from '../types'
 
 interface WorkbenchProps {
   catalog: Catalog
+  active?: boolean
   resumeJobId?: string | null
   onResumeHandled?: () => void
 }
@@ -45,17 +43,6 @@ function compatible(algorithm: AlgorithmInfo, problemName: string) {
   )
 }
 
-const GEOMETRY_LABELS: Record<AlgorithmGeometry, string> = {
-  'single-bay': 'Single-bay (2D)',
-  'multi-bay': 'Multi-bay (3D)',
-}
-
-const FIDELITY_LABELS: Record<AlgorithmFidelity, string> = {
-  faithful: 'Faithful reproduction',
-  adapted: 'Platform adaptation',
-  degenerate: 'Degenerate baseline',
-}
-
 // Objective modes under which crane time is part of what is minimised.
 const TIME_AWARE_MODES = new Set(['crane_time', 'weighted'])
 
@@ -64,12 +51,6 @@ interface Assessment {
   notes: string[]
 }
 
-function objectiveLabel(algorithm: AlgorithmInfo) {
-  if (algorithm.objectives.includes('fixed-rule')) return 'Fixed rule'
-  return algorithm.objectives
-    .map((item) => (item === 'crane_time' ? 'Crane time' : 'Relocations'))
-    .join(' → ')
-}
 
 /**
  * Mirror of core.algorithm_meta.assess_compatibility. A yard only counts as
@@ -178,22 +159,20 @@ function summaryMetricKeys(classes: BatchClassSummary[]): string[] {
 
 export function Workbench({
   catalog,
+  active = true,
   resumeJobId,
   onResumeHandled,
 }: WorkbenchProps) {
   const [problemName, setProblemName] = useState(catalog.problems[0]?.name ?? '')
   const [methodGroup, setMethodGroup] = useState('')
   const [algorithmName, setAlgorithmName] = useState('')
-  const [solverOnly, setSolverOnly] = useState(false)
   const [problemValues, setProblemValues] = useState<ConfigValues>({})
   const [algorithmValues, setAlgorithmValues] = useState<ConfigValues>({})
   const [instanceSource, setInstanceSource] = useState('random')
   const [benchmarkQueue, setBenchmarkQueue] = useState<BenchmarkQueueBlock[]>([])
   const [zhuDupAlpha, setZhuDupAlpha] = useState('alpha=0.2')
-  const [firstOnly, setFirstOnly] = useState(false)
   const [resolvedCount, setResolvedCount] = useState(0)
   const [job, setJob] = useState<JobSummary | null>(null)
-  const [records, setRecords] = useState<ProgressRecord[]>([])
   const [error, setError] = useState('')
   const sequence = useRef(0)
   const preserveResumedConfig = useRef(false)
@@ -204,12 +183,10 @@ export function Workbench({
   const problem = catalog.problems.find((item) => item.name === problemName)
   const compatibleAlgorithms = useMemo(
     () =>
-      catalog.algorithms.filter(
-        (algorithm) =>
-          compatible(algorithm, problemName) &&
-          (!solverOnly || algorithm.requires_solver),
+      catalog.algorithms.filter((algorithm) =>
+        compatible(algorithm, problemName),
       ),
-    [catalog.algorithms, problemName, solverOnly],
+    [catalog.algorithms, problemName],
   )
   const methodGroups = useMemo(
     () => [...new Set(compatibleAlgorithms.map((item) => item.method_group))].sort(),
@@ -259,7 +236,6 @@ export function Workbench({
         setProblemValues(resumed.problem_config)
         setAlgorithmValues(resumed.algorithm_config)
         setInstanceSource(resumed.instance_source ?? 'random')
-        setRecords(resumed.records ?? [])
         sequence.current = resumed.records?.at(-1)?.sequence ?? 0
         setJob(resumed)
         setError(resumed.error ?? '')
@@ -296,7 +272,6 @@ export function Workbench({
       if (preserveResumedConfig.current) return
       setProblemValues(defaultsFor(problem.config_schema))
       setBenchmarkQueue([])
-      setFirstOnly(false)
     }
   }, [problem])
 
@@ -319,7 +294,6 @@ export function Workbench({
         const response = await api.records(jobId, sequence.current)
         if (cancelled) return
         if (response.records.length) {
-          setRecords((current) => [...current, ...response.records])
           sequence.current = response.next_sequence
         }
         setJob((current) =>
@@ -392,7 +366,6 @@ export function Workbench({
       return
     }
     setError('')
-    setRecords([])
     sequence.current = 0
     try {
       setJob(
@@ -404,7 +377,6 @@ export function Workbench({
           instanceSource,
           benchmarkQueue,
           zhuDupAlpha: instanceSource === 'zhu_dup' ? zhuDupAlpha : undefined,
-          firstOnly,
         }),
       )
     } catch (startError) {
@@ -433,13 +405,8 @@ export function Workbench({
     }
   }
 
-  const latest = records.at(-1) ?? job?.latest
-  const primaryMetric = problem?.metric_names[0] ?? 'Metric'
   const hasBatchSummary = Boolean(job?.batch_summary?.classes?.length)
   const showBatchSummarySlot = usingLayout || hasBatchSummary
-  const layoutLabel = latest?.extra?.layout_file
-    ? String(latest.extra.layout_file).split('/').slice(-2).join('/')
-    : null
   const batchLabel =
     job?.batch_total && job.batch_total > 0
       ? `${(job.batch_index ?? 0) + 1} / ${job.batch_total}`
@@ -500,11 +467,9 @@ export function Workbench({
             source={instanceSource}
             queue={benchmarkQueue}
             alpha={zhuDupAlpha}
-            firstOnly={firstOnly}
             onSourceChange={setInstanceSource}
             onQueueChange={setBenchmarkQueue}
             onAlphaChange={setZhuDupAlpha}
-            onFirstOnlyChange={setFirstOnly}
             onResolvedCount={handleResolvedCount}
           />
 
@@ -517,15 +482,6 @@ export function Workbench({
             >
               {methodGroups.map((item) => <option key={item}>{item}</option>)}
             </select>
-          </label>
-          <label className="checkbox-row">
-            <input
-              type="checkbox"
-              checked={solverOnly}
-              disabled={running}
-              onChange={(event) => setSolverOnly(event.target.checked)}
-            />
-            External solver algorithms only
           </label>
           <label className="field">
             <span>Algorithm</span>
@@ -552,17 +508,6 @@ export function Workbench({
           </label>
           {algorithm && (
             <>
-              <div className="tags">
-                <span>{algorithm.method_group}</span>
-                {algorithm.category !== algorithm.method_group && (
-                  <span>{algorithm.category}</span>
-                )}
-                <span>{GEOMETRY_LABELS[algorithm.geometry]}</span>
-                <span>{objectiveLabel(algorithm)}</span>
-                {algorithm.fidelity !== 'faithful' && (
-                  <span>{FIDELITY_LABELS[algorithm.fidelity]}</span>
-                )}
-              </div>
               {assessment && assessment.notes.length > 0 && (
                 <ul className={`comparison-notes ${assessment.status}`}>
                   {assessment.notes.map((note) => (
@@ -570,12 +515,6 @@ export function Workbench({
                   ))}
                 </ul>
               )}
-              <p className="description">
-                {algorithm.requires_solver && (
-                  <strong>Requires {algorithm.solver_backend ?? 'external solver'}. </strong>
-                )}
-                {algorithm.description}
-              </p>
             </>
           )}
 
@@ -635,35 +574,6 @@ export function Workbench({
         </aside>
 
         <section className="run-panel">
-          <div className="run-panel-sticky">
-            <div className="metric-cards">
-              <article className="metric-card">
-                <span>{algorithm?.step_label ?? 'Step'}</span>
-                <strong>{latest?.step ?? '—'}</strong>
-              </article>
-              <article className="metric-card">
-                <span>Current metric</span>
-                <strong>{displayNumber(latest?.metric)}</strong>
-              </article>
-              <article className="metric-card">
-                <span>Best metric</span>
-                <strong>{displayNumber(latest?.best_metric)}</strong>
-              </article>
-              <article className="metric-card">
-                <span>{batchLabel ? 'Batch' : 'Updates'}</span>
-                <strong>{batchLabel ?? records.length}</strong>
-              </article>
-            </div>
-
-            {layoutLabel && (
-              <div className="layout-banner">Current layout: {layoutLabel}</div>
-            )}
-
-            <div className="progress-track">
-              <div style={{ width: `${(latest?.progress ?? 0) * 100}%` }} />
-            </div>
-          </div>
-
           <div className="run-panel-body">
             {showBatchSummarySlot && (
               <article className="visual-card card batch-summary-card">
@@ -676,7 +586,7 @@ export function Workbench({
                     {hasBatchSummary
                       ? `${job?.batch_summary?.total_runs ?? 0} runs`
                       : running
-                        ? 'Running…'
+                        ? (batchLabel ?? 'Running…')
                         : 'Waiting for batch'}
                     {job?.batch_summary?.ungrouped
                       ? ` · ${job.batch_summary.ungrouped} ungrouped`
@@ -729,17 +639,15 @@ export function Workbench({
               </article>
             )}
 
-            <article className="visual-card card convergence-card">
-              <div className="card-heading">
-                <div>
-                  <span className="eyebrow">Convergence</span>
-                  <h2>{primaryMetric}</h2>
-                </div>
-              </div>
-              <div className="convergence-scroll">
-                <MetricChart records={records} label={primaryMetric} />
-              </div>
-            </article>
+            <YardPage
+              embedded
+              active={active}
+              refreshToken={
+                job && terminalStatuses.includes(job.status)
+                  ? `${job.id}:${job.status}:${job.result_files?.length ?? 0}`
+                  : ''
+              }
+            />
 
             {job?.result_file && (
               <div className="success-banner">

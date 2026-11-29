@@ -14,11 +14,9 @@ interface InstanceSourcePanelProps {
   source: string
   queue: BenchmarkQueueBlock[]
   alpha: string
-  firstOnly: boolean
   onSourceChange: (source: string) => void
   onQueueChange: (queue: BenchmarkQueueBlock[]) => void
   onAlphaChange: (alpha: string) => void
-  onFirstOnlyChange: (value: boolean) => void
   onResolvedCount: (count: number) => void
 }
 
@@ -36,11 +34,9 @@ export function InstanceSourcePanel({
   source,
   queue,
   alpha,
-  firstOnly,
   onSourceChange,
   onQueueChange,
   onAlphaChange,
-  onFirstOnlyChange,
   onResolvedCount,
 }: InstanceSourcePanelProps) {
   const [catalog, setCatalog] = useState<BenchmarkSourcesResponse | null>(null)
@@ -149,7 +145,6 @@ export function InstanceSourcePanel({
           source,
           queue,
           alpha: source === 'zhu_dup' ? alpha : undefined,
-          first_only: firstOnly,
         })
         if (cancelled) return
         setResolvedCount(result.count)
@@ -169,7 +164,7 @@ export function InstanceSourcePanel({
     return () => {
       cancelled = true
     }
-  }, [alpha, firstOnly, onResolvedCount, queue, source])
+  }, [alpha, onResolvedCount, queue, source])
 
   const addToQueue = () => {
     if (height === '') return
@@ -443,15 +438,6 @@ export function InstanceSourcePanel({
             </ul>
           </div>
 
-          <label className="checkbox-row">
-            <input
-              type="checkbox"
-              checked={firstOnly}
-              disabled={disabled}
-              onChange={(event) => onFirstOnlyChange(event.target.checked)}
-            />
-            First instance only (inspect one file)
-          </label>
         </>
       )}
 

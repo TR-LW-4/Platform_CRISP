@@ -74,6 +74,7 @@ function App() {
             <div className={page === 'workbench' ? '' : 'page-hidden'}>
               <Workbench
                 catalog={catalog}
+                active={page === 'workbench'}
                 resumeJobId={resumeJobId}
                 onResumeHandled={clearResume}
               />

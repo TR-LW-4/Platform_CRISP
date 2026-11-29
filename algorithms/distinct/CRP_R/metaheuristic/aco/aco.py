@@ -35,7 +35,7 @@ from algorithms.ALGORITHM import Algorithm
 from .ant import build_solution, start
 from .greedy import greedy
 from .pheromone import global_update, initial, local_update, reinitialise
-from algorithms.distinct.CRP_R.LB.lb1 import lb1
+from algorithms.distinct.CRP_R.utility.lb.lb1 import lb1
 
 class Move:
     def __init__(self, container, source, destination):
@@ -96,7 +96,7 @@ class ACO(Algorithm):
         lower_bound = float(lb1(stacks_init, max_tiers))
         
         name = self.parameter("operator", "min_max", str)
-        module = importlib.import_module("algorithms.distinct.CRP_R.operator." + name)
+        module = importlib.import_module("algorithms.distinct.CRP_R.utility.operator." + name)
         choose_destination = module.choose_destination
         best = greedy(stacks_init, n_total, max_tiers, max_moves, choose_destination)
 
@@ -123,4 +123,8 @@ class ACO(Algorithm):
                 reinitialise(pheromone, best_cost, lower_bound, n_stacks)
                 idle = 0
             tau_min = global_update(pheromone, best, best_cost, lower_bound, rho, n_stacks)
-        return decode(best, stacks_init, n_total)
+        return self.problem.replay(
+            (move.source[0], move.destination[0])
+            for move in decode(best, stacks_init, n_total)
+            if move.destination is not None
+        )
