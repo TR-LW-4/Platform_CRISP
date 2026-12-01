@@ -14,7 +14,7 @@ paper listed in the Reference section.
 --------------------------------------------------------------------------
 """
 
-from algorithms.distinct.CRP_U.operator import sm1, sm2
+from algorithms.distinct.CRP_U.utility.operator import sm1, sm2
 
 
 def policy(state, choose):

@@ -17,7 +17,7 @@ paper listed in the Reference section.
 """
 
 from algorithms.ALGORITHM import Algorithm
-from algorithms.distinct.CRP_U.LB.lb2_u import lb2_u
+from algorithms.distinct.CRP_U.utility.lb.lb2_u import lb2_u
 
 from .lookahead import Lookahead, retrieve
 

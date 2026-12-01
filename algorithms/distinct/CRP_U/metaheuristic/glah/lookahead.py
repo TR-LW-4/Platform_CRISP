@@ -11,8 +11,8 @@ corresponding original algorithm paper.
 
 import math
 
-from algorithms.distinct.CRP_U.LB.lb2_u import lb2_u
-from algorithms.distinct.CRP_U.operator import jzw
+from algorithms.distinct.CRP_U.utility.lb.lb2_u import lb2_u
+from algorithms.distinct.CRP_U.utility.operator import jzw
 
 from .condense import condense
 

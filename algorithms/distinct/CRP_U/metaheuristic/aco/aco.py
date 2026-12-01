@@ -27,8 +27,8 @@ paper listed in the Reference section.
 import numpy as np
 
 from algorithms.ALGORITHM import Algorithm
-from algorithms.distinct.CRP_U.LB.lb1_u import lb1_u
-from algorithms.distinct.CRP_U.operator import grec, gren
+from algorithms.distinct.CRP_U.utility.lb.lb1_u import lb1_u
+from algorithms.distinct.CRP_U.utility.operator import grec, gren
 
 from .ant import build_solution
 from .greedy import greedy

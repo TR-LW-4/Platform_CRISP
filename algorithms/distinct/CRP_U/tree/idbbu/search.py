@@ -21,9 +21,9 @@ paper listed in the Reference section.
 import math
 from time import perf_counter
 
-from algorithms.distinct.CRP_U.LB.lb1_u import lb1_u
-from algorithms.distinct.CRP_U.LB.lb5_u import lb5_u
-from algorithms.distinct.CRP_U.operator import jzw, sm2
+from algorithms.distinct.CRP_U.utility.lb.lb1_u import lb1_u
+from algorithms.distinct.CRP_U.utility.lb.lb5_u import lb5_u
+from algorithms.distinct.CRP_U.utility.operator import jzw, sm2
 
 NEVER, MOVE_OUT, MOVE_IN, RETRIEVE = range(4)
 
@@ -107,7 +107,7 @@ def _slot(below, priority, time):
     return (priority, below[1], below[2] + 1, time)
 
 
-def probe(state, rule, n_tiers, length, max_length):
+def probe(state, rule, max_tiers, length, max_length):
     """Relocations ``(p, s, d)`` of ``rule`` from ``state`` until no container
     is badly placed, or None if they would exceed ``max_length - length``."""
     if length + state.n_bad > max_length:
@@ -116,12 +116,12 @@ def probe(state, rule, n_tiers, length, max_length):
     moves = []
     while True:
         _retrieve(stacks)
-        n_bad = lb1_u(stacks, n_tiers)
+        n_bad = lb1_u(stacks, max_tiers)
         if n_bad == 0:
             return moves
         if length + len(moves) + n_bad > max_length:
             return None
-        move = rule.choose_move(stacks, n_tiers)
+        move = rule.choose_move(stacks, max_tiers)
         if move is None:
             return None
         source, destination = move
@@ -141,10 +141,10 @@ def _retrieve(stacks):
 
 class IDBBSearch:
 
-    def __init__(self, stacks, n_tiers, time_limit=0.0):
+    def __init__(self, stacks, max_tiers, time_limit=0.0):
         self.stacks = [list(stack) for stack in stacks]
         self.n_stacks = len(stacks)
-        self.n_tiers = n_tiers
+        self.max_tiers = max_tiers
         self.deadline = perf_counter() + time_limit if time_limit > 0 else None
         self.nodes = 0
         self.probes = 0
@@ -160,8 +160,8 @@ class IDBBSearch:
             root.retrieve(0)
         if root.n_blocks == 0:
             return []
-        by_jzw = probe(root, jzw, self.n_tiers, 0, math.inf)
-        by_sm2 = probe(root, sm2, self.n_tiers, 0, math.inf)
+        by_jzw = probe(root, jzw, self.max_tiers, 0, math.inf)
+        by_sm2 = probe(root, sm2, self.max_tiers, 0, math.inf)
         if by_jzw is None and by_sm2 is None:
             return None
         if by_sm2 is None or (by_jzw is not None and len(by_jzw) < len(by_sm2)):
@@ -169,7 +169,7 @@ class IDBBSearch:
         else:
             self.best_sol = by_sm2
         self.best_ub = len(self.best_sol)
-        self.root_lb = self.best_lb = lb5_u(root.stacks(), self.n_tiers)
+        self.root_lb = self.best_lb = lb5_u(root.stacks(), self.max_tiers)
         self.path = [None] * self.best_ub
         self.hist = [None] * (self.best_ub + 1)
         self.hist[0] = (self.root_lb, root)
@@ -185,7 +185,7 @@ class IDBBSearch:
             self.timed_out = True
             return True
 
-        n_stacks, n_tiers = self.n_stacks, self.n_tiers
+        n_stacks, max_tiers = self.n_stacks, self.max_tiers
         path, hist = self.path, self.hist
         curr_lb, curr = hist[level]
         cols = curr.cols
@@ -197,7 +197,7 @@ class IDBBSearch:
         temp = math.inf
         for s in range(n_stacks):
             min_last_change_left[s] = temp
-            if h[s] < n_tiers and temp > change_time[s]:
+            if h[s] < max_tiers and temp > change_time[s]:
                 temp = change_time[s]
 
         max_last_move_out_right = [0] * n_stacks
@@ -217,14 +217,14 @@ class IDBBSearch:
                 if pk > min_prio and group_src.get(pk, 0) < k:
                     group_src[pk] = k
 
-        open_stacks = sorted((s for s in range(n_stacks) if h[s] < n_tiers),
+        open_stacks = sorted((s for s in range(n_stacks) if h[s] < max_tiers),
                              key=lambda s: (top_q[s], cols[s][-1][2]))
         s_max = open_stacks[-1] if open_stacks else -1
         s_sec = open_stacks[-2] if len(open_stacks) > 1 else -1
 
         branches = []
         for sn in range(n_stacks):
-            if h[sn] == 0 or curr.n_blocks - h[sn] == (n_stacks - 1) * n_tiers:
+            if h[sn] == 0 or curr.n_blocks - h[sn] == (n_stacks - 1) * max_tiers:
                 continue
             pn, q_sn, _, lv = cols[sn][-1]
             was_bad = pn > q_sn
@@ -256,7 +256,7 @@ class IDBBSearch:
 
             first_empty = True
             for dn in range(n_stacks):
-                if dn == sn or h[dn] == n_tiers:
+                if dn == sn or h[dn] == max_tiers:
                     continue
                 path[level] = (pn, sn, dn)
 
@@ -301,14 +301,14 @@ class IDBBSearch:
                 if self._dominated_retrieval(child, level):
                     continue  # RA or RB
 
-                child_lb = lb5_u(child.stacks(), n_tiers)
+                child_lb = lb5_u(child.stacks(), max_tiers)
                 if level + 1 + child_lb > self.best_lb:
                     continue
 
                 if level + 1 + child_lb == self.best_lb - 1:
                     self.probes += 1
                     for rule in (jzw, sm2):
-                        moves = probe(child, rule, n_tiers, level + 1, self.best_ub - 1)
+                        moves = probe(child, rule, max_tiers, level + 1, self.best_ub - 1)
                         if moves is not None:
                             self.best_ub = level + 1 + len(moves)
                             self.best_sol = path[:level + 1] + moves
@@ -328,7 +328,7 @@ class IDBBSearch:
     def _dominated_retrieval(self, child, level):
         """Retrieve what ``child`` can; True if a retrieval shows the node is
         dominated by rule RA or RB."""
-        n_tiers = self.n_tiers
+        max_tiers = self.max_tiers
         while child.retrievable():
             s_min = child.target()
             priority, _, _, k = child.cols[s_min][-1]
@@ -339,7 +339,7 @@ class IDBBSearch:
                         and before[sk][-1][1] == priority):
                     return True  # RA
                 for d in range(s_min):
-                    if (len(before[d]) - 1 < n_tiers and child.out_time[d] < k
+                    if (len(before[d]) - 1 < max_tiers and child.out_time[d] < k
                             and child.in_time[d] < k and before[d][-1][1] >= priority):
                         return True  # RB
             child.retrieve(level + 1)

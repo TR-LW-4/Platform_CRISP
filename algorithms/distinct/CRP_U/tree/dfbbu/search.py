@@ -18,9 +18,9 @@ paper listed in the Reference section.
 
 from time import perf_counter
 
-from algorithms.distinct.CRP_U.LB.lb1_u import lb1_u
-from algorithms.distinct.CRP_U.LB.lb2_u import lb2_u
-from algorithms.distinct.CRP_U.LB.lb3_u import lb3_u
+from algorithms.distinct.CRP_U.utility.lb.lb1_u import lb1_u
+from algorithms.distinct.CRP_U.utility.lb.lb2_u import lb2_u
+from algorithms.distinct.CRP_U.utility.lb.lb3_u import lb3_u
 from algorithms.distinct.CRP_U.metaheuristic.rake.search import rake_search
 from algorithms.distinct.CRP_U.metaheuristic.rake.state import State
 

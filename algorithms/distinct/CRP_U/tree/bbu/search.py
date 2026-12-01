@@ -21,10 +21,10 @@ paper listed in the Reference section.
 import math
 from time import perf_counter
 
-from algorithms.distinct.CRP_U.LB.lb1_u import lb1_u
-from algorithms.distinct.CRP_U.LB.lb2_u import lb2_u
-from algorithms.distinct.CRP_U.LB.lb4_u import lb4_u
-from algorithms.distinct.CRP_U.operator import tm
+from algorithms.distinct.CRP_U.utility.lb.lb1_u import lb1_u
+from algorithms.distinct.CRP_U.utility.lb.lb2_u import lb2_u
+from algorithms.distinct.CRP_U.utility.lb.lb4_u import lb4_u
+from algorithms.distinct.CRP_U.utility.operator import tm
 
 BOUNDS = {2: lb2_u, 4: lb4_u}
 MAX_N = 10000
@@ -43,7 +43,7 @@ class Node:
     __slots__ = ("info", "block", "bi", "modified", "moved", "n_block", "lb1", "lb")
 
     @classmethod
-    def initial(cls, stacks, n_tiers):
+    def initial(cls, stacks, max_tiers):
         node = cls()
         ground = max(priority for stack in stacks for priority in stack) + 1
         node.block = [list(stack) for stack in stacks]
@@ -60,7 +60,7 @@ class Node:
                     bi.append((low, stacked + 1))
                     node.lb1 += 1
             node.bi.append(bi)
-            node.info.append([s, n_tiers - len(stack), bi[-1][0], bi[-1][1]])
+            node.info.append([s, max_tiers - len(stack), bi[-1][0], bi[-1][1]])
         node.info.sort(key=lambda entry: entry[LOW])
         node.modified = [0] * len(stacks)
         node.moved = [0] * ground
@@ -76,19 +76,19 @@ def _when(modified):
     return (modified + MAX_N) % MAX_N
 
 
-def heuristic(node, n_tiers, max_length):
+def heuristic(node, max_tiers, max_length):
     """Relocations ``(s, d, p)`` of the TM rule from ``node``, or None if
     they would be ``max_length`` or more."""
     stacks = node.stacks()
     moves = []
     while True:
         _retrieve(stacks)
-        n_bad = lb1_u(stacks, n_tiers)
+        n_bad = lb1_u(stacks, max_tiers)
         if n_bad == 0:
             return moves
         if len(moves) + n_bad >= max_length:
             return None
-        source, destination = tm.choose_move(stacks, n_tiers)
+        source, destination = tm.choose_move(stacks, max_tiers)
         priority = stacks[source].pop()
         stacks[destination].append(priority)
         moves.append((source, destination, priority))
@@ -105,10 +105,10 @@ def _retrieve(stacks):
 
 class BBSearch:
 
-    def __init__(self, stacks, n_tiers, lb=4, time_limit=0.0):
+    def __init__(self, stacks, max_tiers, lb=4, time_limit=0.0):
         self.stacks = [list(stack) for stack in stacks]
         self.n_stacks = len(stacks)
-        self.n_tiers = n_tiers
+        self.max_tiers = max_tiers
         self.lb_kind = lb
         self.deadline = perf_counter() + time_limit if time_limit > 0 else None
         self.nodes = 0
@@ -119,8 +119,8 @@ class BBSearch:
 
     def run(self):
         """Relocations ``(s, d, p)`` of the best solution found."""
-        root = Node.initial(self.stacks, self.n_tiers)
-        start = heuristic(root, self.n_tiers, math.inf)
+        root = Node.initial(self.stacks, self.max_tiers)
+        start = heuristic(root, self.max_tiers, math.inf)
         if start is None:
             raise ValueError("the TM rule found no feasible solution")
         self.solution = start
@@ -145,7 +145,7 @@ class BBSearch:
             return node.lb1
         if self.lb_kind == 4 and parent is not None and parent.lb - node.lb1 == 2:
             return node.lb1 + 1
-        return BOUNDS[self.lb_kind](node.stacks(), self.n_tiers)
+        return BOUNDS[self.lb_kind](node.stacks(), self.max_tiers)
 
     def _bb(self, level):
         if level > self.ub:
@@ -273,7 +273,7 @@ class BBSearch:
                     continue
 
                 if level + lb == ub - 1 or (self.lb_kind != 1 and level + lb1 < self.initial_lb):
-                    moves = heuristic(child, self.n_tiers, len(self.solution) - level)
+                    moves = heuristic(child, self.max_tiers, len(self.solution) - level)
                     if moves is not None:
                         self.solution = self.partial + moves
                         if len(self.solution) <= ub:

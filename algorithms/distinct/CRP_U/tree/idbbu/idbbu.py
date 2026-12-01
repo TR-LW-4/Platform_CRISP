@@ -8,8 +8,8 @@ B. Jin, S. Tanaka,
 "An exact algorithm for the unrestricted container relocation problem with
  new lower bounds and dominance rules",
 European Journal of Operational Research 304 (2023) 494–514.
-The lower bound is LB-TS (LB/lb5_u.py); the upper bounds are the JZW and
-SM-2 rules (operator/jzw.py and operator/sm2.py).
+The lower bound is LB-TS (utility/lb/lb5_u.py); the upper bounds are the JZW and
+SM-2 rules (utility/operator/jzw.py and utility/operator/sm2.py).
 ------------------------------- Copyright --------------------------------
 Copyright (c) 2026 LIACS, Leiden University.
 Platform_CRISP is free for research use. Publications that use this
