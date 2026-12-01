@@ -8,7 +8,7 @@ time_limit --- 0 --- Time limit (s); 0 runs until optimality is proven
 S. Tanaka, F. Mizuno,
 "An exact algorithm for the unrestricted block relocation problem",
 Computers & Operations Research 95 (2018) 12–31.
-The upper bound is the TM rule of the same paper (operator/tm.py).
+The upper bound is the TM rule of the same paper (utility/operator/tm.py).
 ------------------------------- Copyright --------------------------------
 Copyright (c) 2026 LIACS, Leiden University.
 Platform_CRISP is free for research use. Publications that use this

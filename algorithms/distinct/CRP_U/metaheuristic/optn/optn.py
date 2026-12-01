@@ -26,7 +26,7 @@ class OPTN(Algorithm):
 
     def main(self):
         name = self.parameter("init", "sm2", str)
-        choose = importlib.import_module("algorithms.distinct.CRP_U.operator." + name).choose_move
+        choose = importlib.import_module("algorithms.distinct.CRP_U.utility.operator." + name).choose_move
         stacks = [list(stack) for stack in self.problem.stacks]
         max_tiers = self.problem.max_tiers
         steps = _rollout(stacks, max_tiers, choose)

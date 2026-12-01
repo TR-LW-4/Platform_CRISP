@@ -17,8 +17,8 @@ paper listed in the Reference section.
 
 import time
 
-from algorithms.distinct.CRP_U.LB.lb2_u import lb2_u
-from algorithms.distinct.CRP_U.operator.fb import badly_placed_top
+from algorithms.distinct.CRP_U.utility.lb.lb2_u import lb2_u
+from algorithms.distinct.CRP_U.utility.operator.fb import badly_placed_top
 
 
 class Search:

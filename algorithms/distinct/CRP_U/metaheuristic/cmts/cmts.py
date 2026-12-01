@@ -22,7 +22,7 @@ paper listed in the Reference section.
 import sys
 
 from algorithms.ALGORITHM import Algorithm
-from algorithms.distinct.CRP_U.operator import fb
+from algorithms.distinct.CRP_U.utility.operator import fb
 
 from .search import Search
 

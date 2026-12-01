@@ -20,7 +20,7 @@ from __future__ import annotations
 import time
 from typing import Dict, List, Optional, Tuple
 
-from algorithms.distinct.CRP_U.LB.lb1_u import lb1_u
+from algorithms.distinct.CRP_U.utility.lb.lb1_u import lb1_u
 
 State = Tuple[Tuple[int, ...], ...]
 
@@ -92,19 +92,19 @@ def _has_safe_dst(state: State, exclude_idx: int, p: int, max_tiers: int) -> boo
     return False
 
 
-def lb1(state: State, target: int = 0, n_total: int = 0, max_tiers: int = 0) -> int:
+def ida_lb1(state: State, target: int = 0, n_total: int = 0, max_tiers: int = 0) -> int:
     """LB1 (Eq. 1) -- admissible for both variants."""
     return lb1_u(state, max_tiers)
 
 
-def lb3(state: State, target: int, n_total: int, max_tiers: int) -> int:
+def ida_lb3(state: State, target: int, n_total: int, max_tiers: int) -> int:
     """
     LB3 (Eqs. 3-4), reused unchanged from the restricted analysis for
     the more aggressive pruning it offers under IDA*-UM3.  **Not
     proven admissible for the unrestricted variant** (Section V-A) --
     solutions found while using it are never marked optimal.
     """
-    total = lb1(state)
+    total = ida_lb1(state)
     for si, stack in enumerate(state):
         if not stack:
             continue
@@ -129,7 +129,7 @@ def lb3(state: State, target: int, n_total: int, max_tiers: int) -> int:
     return total
 
 
-_LB_FUNCS = {LB1: lb1, LB3: lb3}
+_LB_FUNCS = {LB1: ida_lb1, LB3: ida_lb3}
 
 
 # ================================================================ #

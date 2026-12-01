@@ -19,8 +19,8 @@ from typing import Tuple
 
 import numpy as np
 
-from algorithms.distinct.CRP_U.LB.lb1_u import lb1_u
-from algorithms.distinct.CRP_U.operator.grec import candidates
+from algorithms.distinct.CRP_U.utility.lb.lb1_u import lb1_u
+from algorithms.distinct.CRP_U.utility.operator.grec import candidates
 
 from .pheromone import Solution
 

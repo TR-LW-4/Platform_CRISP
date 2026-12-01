@@ -13,7 +13,7 @@ paper listed in the Reference section.
 --------------------------------------------------------------------------
 """
 
-from algorithms.distinct.CRP_U.LB.lb1_u import lb1_u
+from algorithms.distinct.CRP_U.utility.lb.lb1_u import lb1_u
 
 
 def lb3_u(stacks, max_tiers) -> int:

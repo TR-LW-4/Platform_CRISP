@@ -14,8 +14,8 @@ paper listed in the Reference section.
 --------------------------------------------------------------------------
 """
 
-from algorithms.distinct.CRP_U.LB.lb3_u import lb3_u
-from algorithms.distinct.CRP_U.operator import sm1, sm2
+from algorithms.distinct.CRP_U.utility.lb.lb3_u import lb3_u
+from algorithms.distinct.CRP_U.utility.operator import sm1, sm2
 
 from .heuristic import policy, smseq
 
