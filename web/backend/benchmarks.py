@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Mapping, Sequence
 SOURCE_CASERTA = "caserta"
 SOURCE_ZHU = "zhu"
 SOURCE_STOW = "crp_stow"
+SOURCE_DUP = "dup"
 
 _CASERTA_RE = re.compile(
     r"^data(?P<h>\d+)-(?P<w>\d+)-(?P<iid>\d+)\.dat$",
@@ -18,8 +19,10 @@ _STOW_RE = re.compile(
     r"_(?P<seed>\d+)\.pro$",
     re.IGNORECASE,
 )
-_STOW_PROBLEMS = frozenset({"CRP-Stow"})
+_STOW_PROBLEMS = frozenset({"CRP-Stow-R", "CRP-Stow-U"})
 _ZHU_PROBLEMS = frozenset({"CRP-R", "CRP-U"})
+_DUP_PROBLEMS = frozenset({"CRP-D-R", "CRP-D-U"})
+_dup_cache: Dict[str, Dict[int, Dict[tuple, List[Path]]]] | None = None
 
 
 def _project_root() -> Path:
@@ -36,6 +39,10 @@ def stow_root() -> Path:
 
 def zhu_root() -> Path:
     return _project_root() / "benchmark" / "Zhu_dataset"
+
+
+def dup_root() -> Path:
+    return _project_root() / "benchmark" / "dup_dataset"
 
 
 def _caserta_index() -> Dict[int, Dict[int, List[Path]]]:
@@ -94,6 +101,32 @@ def _zhu_index() -> Dict[int, Dict[tuple, List[Path]]]:
     return index
 
 
+def _dup_index() -> Dict[str, Dict[int, Dict[tuple, List[Path]]]]:
+    """``alpha=0.2`` → height → (stacks, containers) → layout files."""
+    global _dup_cache
+    if _dup_cache is not None:
+        return _dup_cache
+    index: Dict[str, Dict[int, Dict[tuple, List[Path]]]] = {}
+    root = dup_root()
+    if root.is_dir():
+        for alpha_dir in sorted(p for p in root.iterdir() if p.is_dir()):
+            if not alpha_dir.name.startswith("alpha="):
+                continue
+            by_height: Dict[int, Dict[tuple, List[Path]]] = {}
+            for folder in alpha_dir.iterdir():
+                if not folder.is_dir():
+                    continue
+                parts = folder.name.split("-")
+                if len(parts) != 3 or not all(part.isdigit() for part in parts):
+                    continue
+                height, stacks, containers = (int(part) for part in parts)
+                paths = sorted(folder.glob("*.txt"), key=lambda path: int(path.stem))
+                by_height.setdefault(height, {})[(stacks, containers)] = paths
+            index[alpha_dir.name] = by_height
+    _dup_cache = index
+    return index
+
+
 def _caserta_source() -> Dict[str, Any]:
     by_height = _caserta_index()
     heights = sorted(by_height)
@@ -135,6 +168,34 @@ def _zhu_source() -> Dict[str, Any]:
     }
 
 
+def _dup_source() -> Dict[str, Any]:
+    index = _dup_index()
+    alphas = sorted(index)
+    return {
+        "id": SOURCE_DUP,
+        "label": "Duplicate groups",
+        "available": bool(alphas),
+        "alphas": alphas,
+        "alpha_indexes": {
+            alpha: {
+                "heights": sorted(by_height),
+                "sn_by_height": {
+                    str(height): [
+                        {"s": stacks, "n": containers}
+                        for stacks, containers in sorted(by_height[height])
+                    ]
+                    for height in sorted(by_height)
+                },
+            }
+            for alpha, by_height in index.items()
+        },
+        "caption": (
+            "Folders alpha=…/H-S-N. Choose a duplicate rate and height, "
+            "then one or more (S, N) scales. Every file in a scale is included."
+        ),
+    }
+
+
 def available_for_problem(problem_name: str) -> Dict[str, Any]:
     sources: List[Dict[str, Any]] = []
     if problem_name in _STOW_PROBLEMS:
@@ -161,12 +222,15 @@ def available_for_problem(problem_name: str) -> Dict[str, Any]:
         sources.append(_caserta_source())
         if problem_name in _ZHU_PROBLEMS:
             sources.append(_zhu_source())
+        if problem_name in _DUP_PROBLEMS:
+            sources.append(_dup_source())
     return {"problem_name": problem_name, "sources": sources}
 
 
 def resolve_paths(
     source: str,
     queue: Sequence[Mapping[str, Any]],
+    alpha: str | None = None,
 ) -> List[Path]:
     paths: List[Path] = []
     if source == SOURCE_CASERTA:
@@ -177,6 +241,17 @@ def resolve_paths(
                 paths.extend(index.get(height, {}).get(width, []))
     elif source == SOURCE_ZHU:
         index = _zhu_index()
+        for block in queue:
+            height = int(block["h"])
+            classes = index.get(height, {})
+            for item in block.get("sn_pairs", []):
+                key = (int(item["s"]), int(item["n"]))
+                paths.extend(classes.get(key, []))
+    elif source == SOURCE_DUP:
+        token = str(alpha or "")
+        if token and not token.startswith("alpha="):
+            token = f"alpha={token}"
+        index = _dup_index().get(token, {})
         for block in queue:
             height = int(block["h"])
             classes = index.get(height, {})
@@ -199,6 +274,7 @@ def source_tag(source: str) -> str:
         SOURCE_CASERTA: "caserta_batch",
         SOURCE_ZHU: "zhu_batch",
         SOURCE_STOW: "crp_stow_batch",
+        SOURCE_DUP: "dup_batch",
     }.get(source, source)
 
 
@@ -207,6 +283,8 @@ def validate_source_for_problem(problem_name: str, source: str) -> None:
         allowed = {SOURCE_STOW}
     elif problem_name in _ZHU_PROBLEMS:
         allowed = {SOURCE_CASERTA, SOURCE_ZHU}
+    elif problem_name in _DUP_PROBLEMS:
+        allowed = {SOURCE_CASERTA, SOURCE_DUP}
     else:
         allowed = {SOURCE_CASERTA}
     if source not in allowed:

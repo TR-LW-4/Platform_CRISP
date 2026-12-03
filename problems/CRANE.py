@@ -1,22 +1,35 @@
 """
-crane_time        Crane time of a move sequence.
+Crane time of a finished move sequence.
+
+Two fixed measures from Voß and Schwarze (2019). f2 counts horizontal
+travel and one handling. f2vert adds the vertical travel of the spreader.
+A move's stack index is 0-based, so the formulas add one and treat the
+truck as stack 0. Tiers are already 1-based.
 """
 
-TROLLEY = 1.0     # time to move across one stack
-HOIST = 1.0       # time to raise or lower one tier
-HANDLE = 0.0      # fixed time to pick up or set down a container
-LANE = -1         # position of the truck lane that retrieved containers go to
+TS = 1.2       # seconds to cross one stack
+TPP = 30.0     # seconds to pick up and set down, used by f2
+TR0 = 2.59     # empty spreader, seconds per tier
+TR1 = 5.18     # loaded spreader, seconds per tier
+HOUT = 1.5     # truck height, in tiers, used when a container leaves
 
 
-def crane_time(moves, max_tiers):
-    total = 0.0
-    position = LANE
+def crane_times(moves, max_tiers):
+    """Return ``(f2, f2vert)`` in seconds."""
+    f2 = 0.0
+    vertical = 0.0
+    safe = 2.0 * (max_tiers + 1)
+    spreader = TR0 + TR1
     for move in moves:
-        source, tier = move.source
-        target, landing = move.destination if move.destination else (LANE, 0)
-        total += abs(position - source) * TROLLEY            # 空载移动到源栈
-        total += (max_tiers - tier) * HOIST * 2 + HANDLE     # 下降抓箱，再起升到安全高度
-        total += abs(source - target) * TROLLEY              # 重载移动到目标栈或车道
-        total += (max_tiers - landing) * HOIST * 2 + HANDLE  # 下降放箱，再起升
-        position = target
-    return total
+        source, from_tier = move.source
+        origin = source + 1
+        if move.destination is None:
+            travel = 2.0 * TS * origin
+            depth = safe - from_tier - HOUT
+        else:
+            target, to_tier = move.destination
+            travel = 2.0 * TS * abs(origin - (target + 1))
+            depth = safe - from_tier - to_tier
+        f2 += travel + TPP
+        vertical += travel + depth * spreader
+    return f2, vertical

@@ -22,8 +22,8 @@ paper listed in the Reference section.
 import sys
 
 from algorithms.ALGORITHM import Algorithm
-from algorithms.distinct.CRP_U.utility.operator import fb
 
+from .greedy import greedy
 from .search import Search
 
 
@@ -40,24 +40,5 @@ class CMTS(Algorithm):
         # Recursion depth grows with the number of moves in a solution.
         sys.setrecursionlimit(max(sys.getrecursionlimit(), 20000))
         search = Search(max_tiers, time_limit, n_succ, cm_stop, max_flg_bb, max_gg)
-        best = search.run(stacks, _greedy(stacks, max_tiers))
+        best = search.run(stacks, greedy(stacks, max_tiers))
         return self.problem.replay([(s, d) for s, d in best if d is not None])
-
-
-def _greedy(stacks, max_tiers):
-    state = [list(stack) for stack in stacks]
-    moves = []
-    while any(state):
-        lowest = min(priority for stack in state for priority in stack)
-        removes = [source for source, stack in enumerate(state) if stack and stack[-1] == lowest]
-        if removes:
-            state[removes[0]].pop()
-            moves.append((removes[0], None))
-            continue
-        chosen = fb.choose_move(state, max_tiers)
-        if chosen is None:
-            raise ValueError(f"greedy cannot retrieve container {lowest}")
-        source, destination = chosen
-        state[destination].append(state[source].pop())
-        moves.append(chosen)
-    return moves

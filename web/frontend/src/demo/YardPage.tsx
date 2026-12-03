@@ -1,4 +1,3 @@
-// Yard player. Sidebar snapshot: web/frontend/saved-ui/sidebar/
 import { useEffect, useMemo, useState } from 'react'
 import type { ResultSummary } from '../types'
 import './yard.css'
@@ -10,8 +9,16 @@ interface YardPageProps {
   refreshToken?: string
 }
 
+interface Box {
+  id: string
+  label: string
+  priority: number | null
+  vesselStack: number | null
+  vesselTier: number | null
+}
+
 interface Move {
-  container: number
+  container: Box
   source: number
   destination: number | null
 }
@@ -20,7 +27,12 @@ interface RunDetail {
   problem?: string
   algorithm?: string
   metrics?: Record<string, number>
-  prob_config?: { layout_file_path?: string }
+  prob_config?: {
+    layout_file_path?: string
+    num_rows?: number
+    max_tiers?: number
+    vessel_heights?: number[]
+  }
   moves?: unknown
 }
 
@@ -35,6 +47,35 @@ function fileLabel(file: string) {
   return name.replace(/\.json$/, '')
 }
 
+function parseBox(raw: unknown): Box | null {
+  if (typeof raw === 'number' && Number.isFinite(raw)) {
+    return {
+      id: `p:${raw}`,
+      label: String(raw),
+      priority: raw,
+      vesselStack: null,
+      vesselTier: null,
+    }
+  }
+  if (
+    Array.isArray(raw)
+    && raw.length === 2
+    && raw.every((item) => Number.isFinite(Number(item)))
+  ) {
+    const vesselStack = Number(raw[0])
+    const vesselTier = Number(raw[1])
+    const letter = String.fromCharCode(65 + vesselStack)
+    return {
+      id: `s:${vesselStack}:${vesselTier}`,
+      label: `${letter}${vesselTier}`,
+      priority: null,
+      vesselStack,
+      vesselTier,
+    }
+  }
+  return null
+}
+
 function parseMoves(raw: unknown): Move[] {
   if (!Array.isArray(raw)) return []
   const moves: Move[] = []
@@ -45,12 +86,13 @@ function parseMoves(raw: unknown): Move[] {
       source?: unknown
       destination?: unknown
     }
-    if (!Array.isArray(record.source)) continue
+    const container = parseBox(record.container)
+    if (!container || !Array.isArray(record.source)) continue
     const destination = Array.isArray(record.destination)
       ? Number(record.destination[0])
       : null
     moves.push({
-      container: Number(record.container),
+      container,
       source: Number(record.source[0]),
       destination,
     })
@@ -58,8 +100,42 @@ function parseMoves(raw: unknown): Move[] {
   return moves
 }
 
-function buildFrames(moves: Move[]): number[][][] {
-  const width = moves.reduce(
+function buildFrames(moves: Move[], columns: number): string[][][] {
+  const width = Math.max(columns, 1)
+  const stacks: string[][] = Array.from({ length: width }, () => [])
+  const stowage = moves.some((move) => move.container.vesselStack != null)
+  const labelOf = new Map<string, string>()
+  let serial = 0
+  for (let index = moves.length - 1; index >= 0; index -= 1) {
+    const move = moves[index]
+    if (move.destination == null) {
+      if (!stowage) move.container.id = `box:${serial}`
+      serial += 1
+      labelOf.set(move.container.id, move.container.label)
+      stacks[move.source].push(move.container.id)
+      continue
+    }
+    const top = stacks[move.destination].pop()
+    const sameBox = stowage
+      ? top === move.container.id
+      : top != null && labelOf.get(top) === move.container.label
+    if (!sameBox || top == null) throw new Error('Saved moves do not replay')
+    if (!stowage) move.container.id = top
+    stacks[move.source].push(top)
+  }
+  const frames: string[][][] = [stacks.map((stack) => stack.slice())]
+  for (const move of moves) {
+    const current = frames[frames.length - 1].map((stack) => stack.slice())
+    const container = current[move.source].pop()
+    if (container !== move.container.id) throw new Error('Saved moves do not replay')
+    if (move.destination != null) current[move.destination].push(container)
+    frames.push(current)
+  }
+  return frames
+}
+
+function yardColumns(moves: Move[], saved: number | undefined) {
+  const used = moves.reduce(
     (max, move) => Math.max(
       max,
       move.source + 1,
@@ -67,26 +143,24 @@ function buildFrames(moves: Move[]): number[][][] {
     ),
     0,
   )
-  const stacks: number[][] = Array.from({ length: width }, () => [])
-  for (let index = moves.length - 1; index >= 0; index -= 1) {
-    const move = moves[index]
-    if (move.destination == null) {
-      stacks[move.source].push(move.container)
-      continue
-    }
-    const top = stacks[move.destination].pop()
-    if (top !== move.container) throw new Error('Saved moves do not replay')
-    stacks[move.source].push(move.container)
-  }
-  const frames: number[][][] = [stacks.map((stack) => stack.slice())]
-  for (const move of moves) {
-    const current = frames[frames.length - 1].map((stack) => stack.slice())
-    const container = current[move.source].pop()
-    if (container !== move.container) throw new Error('Saved moves do not replay')
-    if (move.destination != null) current[move.destination].push(container)
-    frames.push(current)
-  }
-  return frames
+  return Math.max(Number(saved) || 0, used, 1)
+}
+
+function vesselHeights(detail: RunDetail, moves: Move[]) {
+  const saved = detail.prob_config?.vessel_heights
+  if (Array.isArray(saved) && saved.length) return saved.map((item) => Number(item))
+  const stow = moves.some((move) => move.container.vesselStack != null)
+  if (!stow) return []
+  const count = moves.reduce(
+    (max, move) => Math.max(max, (move.container.vesselStack ?? -1) + 1),
+    0,
+  )
+  return Array.from({ length: count }, (_, index) => {
+    const tiers = moves
+      .filter((move) => move.container.vesselStack === index)
+      .map((move) => (move.container.vesselTier ?? 0) + 1)
+    return Math.max(1, ...tiers)
+  })
 }
 
 function preferredPath(runs: ResultSummary[]) {
@@ -98,9 +172,14 @@ function preferredPath(runs: ResultSummary[]) {
   return small?.file ?? runs[0]?.file ?? ''
 }
 
-function colorFor(container: number, total: number) {
-  const span = Math.max(total - 1, 1)
-  const hue = 8 + ((container - 1) / span) * 210
+function colorFor(box: Box, totalPriority: number) {
+  if (box.vesselStack != null) {
+    const hue = 8 + (box.vesselStack % 12) * 28
+    const light = 38 + ((box.vesselTier ?? 0) % 4) * 6
+    return `hsl(${hue} 62% ${light}%)`
+  }
+  const span = Math.max(totalPriority - 1, 1)
+  const hue = 8 + (((box.priority ?? 1) - 1) / span) * 210
   return `hsl(${hue} 64% 44%)`
 }
 
@@ -180,12 +259,14 @@ export function YardPage({ active = true, embedded = false, refreshToken = '' }:
     try {
       const moves = parseMoves(detail.moves)
       if (!moves.length) {
-        return { error: 'This result has no moves.', moves, frames: [] as number[][][] }
+        return { error: 'This result has no moves.', moves, frames: [] as string[][][], heights: [] as number[] }
       }
-      return { error: '', moves, frames: buildFrames(moves) }
+      const columns = yardColumns(moves, detail.prob_config?.num_rows)
+      const heights = vesselHeights(detail, moves)
+      return { error: '', moves, frames: buildFrames(moves, columns), heights }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
-      return { error: message, moves: [] as Move[], frames: [] as number[][][] }
+      return { error: message, moves: [] as Move[], frames: [] as string[][][], heights: [] as number[] }
     }
   }, [detail])
 
@@ -211,38 +292,56 @@ export function YardPage({ active = true, embedded = false, refreshToken = '' }:
   const frames = built?.frames ?? []
   const frame = frames[step] ?? []
   const moves = built?.moves ?? []
-  const maxHeight = Math.max(1, ...frames.map((yard) => (
+  const heights = built?.heights ?? []
+  const boxesById = new Map(moves.map((move) => [move.container.id, move.container]))
+  const occupiedTiers = Math.max(1, ...frames.map((yard) => (
     Math.max(0, ...yard.map((stack) => stack.length))
   )))
-  const totalContainers = Math.max(0, ...moves.map((move) => move.container))
+  const yardTiers = Math.max(Number(detail?.prob_config?.max_tiers) || 1, occupiedTiers)
+  const stageTiers = Math.max(yardTiers, ...heights, 1)
+  const totalPriority = Math.max(0, ...moves.map((move) => move.container.priority ?? 0))
   const retrieved = moves.slice(0, step).filter((move) => move.destination == null)
   const latest = retrieved.length ? retrieved[retrieved.length - 1].container : null
-  const activeContainer = step > 0 ? moves[step - 1]?.container : moves[0]?.container
+  const activeContainer = step > 0 ? moves[step - 1]?.container.id : moves[0]?.container.id
+  const stowage = heights.length > 0
 
   const cell = 52
   const pitchX = 68
   const pitchY = 58
   const pad = 18
   const laneGap = 48
-  const stageWidth = pad + frame.length * pitchX + laneGap + cell + 8
-  const stageHeight = pad + maxHeight * pitchY + 28
+  const sideColumns = stowage ? heights.length : 1
+  const stageWidth = pad + frame.length * pitchX + laneGap + sideColumns * pitchX + 8
+  const stageHeight = pad + stageTiers * pitchY + 28
   const travel = Math.round(speed * 0.62)
+  const ground = (tier: number) => pad + (stageTiers - 1 - tier) * pitchY
 
-  const boxes: { id: number, x: number, y: number }[] = []
+  const placed: { id: string, x: number, y: number }[] = []
   frame.forEach((stack, stackIndex) => {
-    stack.forEach((container, tier) => {
-      boxes.push({
-        id: container,
+    stack.forEach((containerId, tier) => {
+      placed.push({
+        id: containerId,
         x: pad + stackIndex * pitchX,
-        y: pad + (maxHeight - 1 - tier) * pitchY,
+        y: ground(tier),
       })
     })
   })
-  if (latest != null && frame.length) {
-    boxes.push({
-      id: latest,
-      x: pad + frame.length * pitchX + laneGap,
-      y: pad + (maxHeight - 1) * pitchY,
+  const vesselOrigin = pad + frame.length * pitchX + laneGap
+  if (stowage) {
+    retrieved.forEach((move) => {
+      const box = move.container
+      if (box.vesselStack == null || box.vesselTier == null) return
+      placed.push({
+        id: box.id,
+        x: vesselOrigin + box.vesselStack * pitchX,
+        y: ground(box.vesselTier),
+      })
+    })
+  } else if (latest && frame.length) {
+    placed.push({
+      id: latest.id,
+      x: vesselOrigin,
+      y: ground(0),
     })
   }
 
@@ -254,8 +353,8 @@ export function YardPage({ active = true, embedded = false, refreshToken = '' }:
     : current == null
       ? `Start · ${frame.reduce((sum, stack) => sum + stack.length, 0)} containers`
       : current.destination == null
-        ? `Retrieve ${current.container} from stack ${current.source + 1}`
-        : `Relocate ${current.container} from stack ${current.source + 1} to stack ${current.destination + 1}`
+        ? `Retrieve ${current.container.label} from stack ${current.source + 1}`
+        : `Relocate ${current.container.label} from stack ${current.source + 1} to stack ${current.destination + 1}`
 
   const play = () => {
     if (!moves.length || built?.error) return
@@ -338,8 +437,12 @@ export function YardPage({ active = true, embedded = false, refreshToken = '' }:
               <dd>{formatMetric(detail?.metrics?.relocations)}</dd>
             </div>
             <div>
-              <dt>Crane time</dt>
-              <dd>{formatMetric(detail?.metrics?.crane_time)}</dd>
+              <dt>f2</dt>
+              <dd>{formatMetric(detail?.metrics?.crane_time_f2)}</dd>
+            </div>
+            <div>
+              <dt>f2vert</dt>
+              <dd>{formatMetric(detail?.metrics?.crane_time_vertical)}</dd>
             </div>
           </dl>
 
@@ -392,47 +495,69 @@ export function YardPage({ active = true, embedded = false, refreshToken = '' }:
             >
               {frame.map((_stack, stackIndex) => (
                 <div
-                  key={stackIndex}
+                  key={`yard-${stackIndex}`}
                   className="yard-col"
                   style={{
                     left: pad + stackIndex * pitchX,
-                    top: pad,
+                    top: pad + (stageTiers - yardTiers) * pitchY,
                     width: cell,
-                    height: (maxHeight - 1) * pitchY + 48,
+                    height: (yardTiers - 1) * pitchY + 48,
                   }}
                 >
                   <span>{stackIndex + 1}</span>
                 </div>
               ))}
-              <div
-                className="yard-lane"
-                style={{
-                  left: pad + frame.length * pitchX + laneGap,
-                  top: pad + (maxHeight - 1) * pitchY,
-                  width: cell,
-                  height: 48,
-                }}
-              >
-                <em>Lane</em>
-              </div>
-              {boxes.map((box) => (
+              {stowage ? heights.map((height, stackIndex) => (
                 <div
-                  key={box.id}
-                  className={box.id === activeContainer ? 'yard-box active' : 'yard-box'}
+                  key={`vessel-${stackIndex}`}
+                  className="yard-col yard-vessel"
                   style={{
+                    left: vesselOrigin + stackIndex * pitchX,
+                    top: pad + (stageTiers - height) * pitchY,
                     width: cell,
-                    height: 48,
-                    background: colorFor(box.id, totalContainers),
-                    transform: `translate(${box.x}px, ${box.y}px)${box.id === activeContainer ? ' scale(1.06)' : ''}`,
+                    height: (height - 1) * pitchY + 48,
                   }}
                 >
-                  {box.id}
+                  <span>{String.fromCharCode(65 + stackIndex)}</span>
                 </div>
-              ))}
+              )) : (
+                <div
+                  className="yard-lane"
+                  style={{
+                    left: vesselOrigin,
+                    top: ground(0),
+                    width: cell,
+                    height: 48,
+                  }}
+                >
+                  <em>Lane</em>
+                </div>
+              )}
+              {placed.map((spot) => {
+                const box = boxesById.get(spot.id)
+                if (!box) return null
+                return (
+                  <div
+                    key={spot.id}
+                    className={spot.id === activeContainer ? 'yard-box active' : 'yard-box'}
+                    style={{
+                      width: cell,
+                      height: 48,
+                      background: colorFor(box, totalPriority),
+                      fontSize: box.label.length > 2 ? 12 : 15,
+                      transform: `translate(${spot.x}px, ${spot.y}px)${spot.id === activeContainer ? ' scale(1.06)' : ''}`,
+                    }}
+                  >
+                    {box.label}
+                  </div>
+                )
+              })}
             </div>
           )}
           <p className="yard-legend">
-            Lower numbers leave first.
+            {stowage
+              ? 'Letter is the vessel stack. The number is the vessel tier.'
+              : 'Lower numbers leave first.'}
             {retrieved.length > 0 && ` Retrieved ${retrieved.length}.`}
           </p>
         </section>

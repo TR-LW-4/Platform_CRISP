@@ -59,7 +59,7 @@ export function InstanceSourcePanel({
         if (!available.some((item) => item.id === source)) {
           onSourceChange(available[0]?.id ?? '')
         }
-        const dup = payload.sources.find((item) => item.id === 'zhu_dup')
+        const dup = payload.sources.find((item) => item.id === 'dup')
         if (dup?.alphas?.length && !dup.alphas.includes(alpha)) {
           onAlphaChange(dup.alphas[0])
         }
@@ -81,7 +81,7 @@ export function InstanceSourcePanel({
 
   const snIndex = useMemo(() => {
     if (!activeSource) return null
-    if (source === 'zhu_dup') {
+    if (source === 'dup') {
       return activeSource.alpha_indexes?.[alpha] ?? null
     }
     if (source === 'zhu') {
@@ -144,7 +144,7 @@ export function InstanceSourcePanel({
         const result = await api.resolveBenchmark({
           source,
           queue,
-          alpha: source === 'zhu_dup' ? alpha : undefined,
+          alpha: source === 'dup' ? alpha : undefined,
         })
         if (cancelled) return
         setResolvedCount(result.count)
@@ -271,7 +271,7 @@ export function InstanceSourcePanel({
         <p className="description">{activeSource.caption}</p>
       )}
 
-      {source === 'zhu_dup' && (
+      {source === 'dup' && (
         <label className="field">
           <span>Alpha</span>
           <select

@@ -170,7 +170,7 @@ export function Workbench({
   const [algorithmValues, setAlgorithmValues] = useState<ConfigValues>({})
   const [instanceSource, setInstanceSource] = useState('random')
   const [benchmarkQueue, setBenchmarkQueue] = useState<BenchmarkQueueBlock[]>([])
-  const [zhuDupAlpha, setZhuDupAlpha] = useState('alpha=0.2')
+  const [dupAlpha, setDupAlpha] = useState('alpha=0.2')
   const [resolvedCount, setResolvedCount] = useState(0)
   const [job, setJob] = useState<JobSummary | null>(null)
   const [error, setError] = useState('')
@@ -376,7 +376,7 @@ export function Workbench({
           algorithmConfig: algorithmValues,
           instanceSource,
           benchmarkQueue,
-          zhuDupAlpha: instanceSource === 'zhu_dup' ? zhuDupAlpha : undefined,
+          alpha: instanceSource === 'dup' ? dupAlpha : undefined,
         }),
       )
     } catch (startError) {
@@ -466,10 +466,10 @@ export function Workbench({
             disabled={running}
             source={instanceSource}
             queue={benchmarkQueue}
-            alpha={zhuDupAlpha}
+            alpha={dupAlpha}
             onSourceChange={setInstanceSource}
             onQueueChange={setBenchmarkQueue}
-            onAlphaChange={setZhuDupAlpha}
+            onAlphaChange={setDupAlpha}
             onResolvedCount={handleResolvedCount}
           />
 

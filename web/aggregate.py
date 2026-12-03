@@ -2,7 +2,8 @@
 Aggregate saved benchmark runs by size class (mean / std).
 
 Does not touch algorithm logic: consumes result JSON written by ``save_run``.
-Caserta files use ``data{H}-{w}-{id}.dat``; Zhu uses parent folder ``H-S-N``.
+Caserta files use ``data{H}-{w}-{id}.dat``. Zhu uses parent folder ``H-S-N``.
+Duplicate-group files use ``alpha=<rate>/H-S-N``.
 """
 
 from __future__ import annotations
@@ -85,6 +86,7 @@ def _class_from_layout_path(path: Path) -> Optional[Tuple[str, str, Dict[str, in
 
     * Caserta: source=caserta, label=\"3×3\", dims={h, w}
     * Zhu:     source=zhu,     label=\"5-8-39\", dims={h, s, n}
+    * Duplicate groups: source=dup, label=\"0.2/3-6-15\", dims={alpha, h, s, n}
     """
     parsed = _parse_caserta_filename(path)
     if parsed is not None:
@@ -108,6 +110,12 @@ def _class_from_layout_path(path: Path) -> Optional[Tuple[str, str, Dict[str, in
     folder = _parse_zhu_folder_name(path.parent.name)
     if folder is not None:
         h, s, n = folder
+        alpha_name = path.parent.parent.name
+        if alpha_name.startswith("alpha="):
+            rate = alpha_name.split("=", 1)[1]
+            return "dup", f"{rate}/{h}-{s}-{n}", {
+                "alpha": rate, "h": h, "s": s, "n_dim": n,
+            }
         return "zhu", f"{h}-{s}-{n}", {"h": h, "s": s, "n_dim": n}
     return None
 
@@ -132,6 +140,10 @@ def class_sort_key(meta: Mapping[str, Any]) -> Tuple:
     (that would put 10 before 3, and 5×10 before 5×4).
     """
     source = str(meta.get("source") or "")
+    try:
+        alpha = float(meta.get("alpha") or 0)
+    except (TypeError, ValueError):
+        alpha = 0.0
     h = _int_dim(meta, "h")
     w = _int_dim(meta, "w")
     s = _int_dim(meta, "s")
@@ -145,6 +157,7 @@ def class_sort_key(meta: Mapping[str, Any]) -> Tuple:
     label = str(meta.get("label") or "")
     return (
         source,
+        alpha,
         h,
         w,
         s,

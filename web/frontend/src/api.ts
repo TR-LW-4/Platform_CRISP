@@ -60,7 +60,7 @@ export const api = {
     algorithmConfig: ConfigValues
     instanceSource?: string
     benchmarkQueue?: BenchmarkQueueBlock[]
-    zhuDupAlpha?: string
+    alpha?: string
   }) =>
     request<JobSummary>('/api/jobs', {
       method: 'POST',
@@ -71,7 +71,7 @@ export const api = {
         algorithm_config: payload.algorithmConfig,
         instance_source: payload.instanceSource ?? 'random',
         benchmark_queue: payload.benchmarkQueue ?? [],
-        zhu_dup_alpha: payload.zhuDupAlpha,
+        alpha: payload.alpha,
       }),
     }),
   stopJob: (id: string) =>
