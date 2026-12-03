@@ -2,6 +2,51 @@ from problems.MOVE import Move
 from problems.PROBLEM import BaseProblem
 
 
+def freeze(stacks):
+    return tuple(tuple(stack) for stack in stacks)
+
+
+def loaded_from(stacks, heights):
+    """Next open tier of every vessel stack."""
+    nxt = list(heights)
+    for stack in stacks:
+        for vessel_stack, vessel_tier in stack:
+            if vessel_tier < nxt[vessel_stack]:
+                nxt[vessel_stack] = vessel_tier
+    return nxt
+
+
+def normalize(stacks, heights):
+    """Retrieve every container that is already on top of its vessel slot.
+
+    The number of yard stacks is preserved, including stacks that become empty.
+    """
+    state = [list(stack) for stack in stacks]
+    progressed = True
+    while progressed:
+        progressed = False
+        loaded = loaded_from(state, heights)
+        for stack in state:
+            if not stack:
+                continue
+            vessel_stack, vessel_tier = stack[-1]
+            if vessel_tier != loaded[vessel_stack]:
+                continue
+            stack.pop()
+            progressed = True
+            break
+    return state
+
+
+def top_target(stack, loaded):
+    """Index of the highest container whose vessel slot is already open."""
+    for index in range(len(stack) - 1, -1, -1):
+        vessel_stack, vessel_tier = stack[index]
+        if vessel_tier == loaded[vessel_stack]:
+            return index
+    return None
+
+
 def replay(problem, relocations):
     state = [list(stack) for stack in problem.stacks]
     loaded = [0] * len(problem.vessel_heights)
@@ -41,10 +86,19 @@ def replay(problem, relocations):
     return moves
 
 
-class CRP_Stow(BaseProblem):
-    name = "CRP-Stow"
+class CRP_Stow_R(BaseProblem):
+    name = "CRP-Stow-R"
+    rule = "R"
+    order = "stowage"
 
-    def __init__(self, **data):
-        self.vessel_heights = data.pop("vessel_heights")
-        super().__init__(**data)
+    def replay(self, relocations):
+        return replay(self, relocations)
+
+
+class CRP_Stow_U(BaseProblem):
+    name = "CRP-Stow-U"
+    rule = "U"
+    order = "stowage"
+
+    def replay(self, relocations):
         return replay(self, relocations)

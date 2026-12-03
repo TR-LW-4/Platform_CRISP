@@ -16,7 +16,7 @@ Vite proxies `/api` to `http://127.0.0.1:8000`.
 ```bash
 npm run build
 cd ../..
-python main.py web
+python -m web
 ```
 
 FastAPI serves the generated `dist/` directory.

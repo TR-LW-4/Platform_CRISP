@@ -200,6 +200,11 @@
   border: 1px solid #e1e7ef;
 }
 
+.yard-vessel {
+  background: linear-gradient(#f7fbf8, #e7f4ec);
+  border-color: #b7dcc6;
+}
+
 .yard-col span,
 .yard-lane em {
   position: absolute;

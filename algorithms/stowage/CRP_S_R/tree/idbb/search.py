@@ -11,10 +11,10 @@ from __future__ import annotations
 
 import time
 
-from algorithms.stowage.CRP_S_R.operator.tv import relocations
-from algorithms.stowage.CRP_S_U.LB import lower_bound
-from algorithms.stowage.CRP_S_U.LB.lb2c import lower_bound as lb2c
-from algorithms.stowage.CRP_S_U.model import freeze, loaded_from, normalize, top_target
+from .upper import relocations
+from algorithms.stowage.CRP_S_U.utility.lb import lower_bound
+from algorithms.stowage.CRP_S_U.utility.lb.lb2c import lower_bound as lb2c
+from problems.stowage.stowage_order import freeze, loaded_from, normalize, top_target
 
 
 def solve(stacks, max_tiers, heights, lb_mode="lbr", time_limit=0.0):

@@ -79,7 +79,7 @@ class RunInput(BaseModel):
     algorithm_config: Dict[str, Any] = Field(default_factory=dict)
     instance_source: str = SOURCE_CASERTA
     benchmark_queue: List[Dict[str, Any]] = Field(default_factory=list)
-    zhu_dup_alpha: Optional[str] = None
+    alpha: Optional[str] = None
 
 
 class ResolveInput(BaseModel):
@@ -215,6 +215,7 @@ def benchmarks_resolve(payload: ResolveInput):
         paths = resolve_paths(
             payload.source,
             payload.queue,
+            alpha=payload.alpha,
         )
     except (TypeError, ValueError, KeyError) as exc:
         raise HTTPException(422, str(exc)) from exc
@@ -253,6 +254,7 @@ def start_job(payload: RunInput):
             for path in resolve_paths(
                 payload.instance_source,
                 payload.benchmark_queue,
+                alpha=payload.alpha,
             )
         ]
         if not layout_paths:

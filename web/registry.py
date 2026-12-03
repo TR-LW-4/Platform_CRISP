@@ -16,6 +16,8 @@ _loaded = False
 _FOLDER_PROBLEM = {
     "CRP_R": "CRP-R",
     "CRP_U": "CRP-U",
+    "CRP_D_R": "CRP-D-R",
+    "CRP_D_U": "CRP-D-U",
     "CRP_O_R": "CRP-O-R",
     "CRP_O_U": "CRP-O-U",
     "CRP_OG_R": "CRP-OG-R",

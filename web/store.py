@@ -13,6 +13,7 @@ Examples
 --------
 * Caserta ``data3-3-7.dat`` → ``caserta_3x3_07.json``
 * Zhu folder ``5-8-39`` / ``06101.txt`` → ``zhu_5-8-39_06101.json``
+* Duplicate groups ``alpha=0.2/3-6-15/00001.txt`` → ``dup_0.2_3-6-15_00001.json``
 * No layout (random config) → ``random_seed<N>.json``
 
 File format
@@ -169,6 +170,18 @@ def stable_result_stem(
             )
 
         folder_m = _ZHU_FOLDER_RE.match(path.parent.name)
+        alpha_name = path.parent.parent.name
+        if folder_m and alpha_name.startswith("alpha="):
+            h = int(folder_m.group("h"))
+            s = int(folder_m.group("s"))
+            n = int(folder_m.group("n"))
+            stem = path.stem
+            safe_stem = re.sub(r"[^\w.\-]+", "_", stem)
+            rate = alpha_name.split("=", 1)[1]
+            return (
+                f"dup_{rate}_{h}-{s}-{n}_{safe_stem}"
+                f"{_objective_result_suffix(prob_config)}"
+            )
         if folder_m:
             h = int(folder_m.group("h"))
             s = int(folder_m.group("s"))

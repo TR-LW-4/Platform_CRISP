@@ -1,5 +1,5 @@
 import time
-from problems.CRANE import crane_time
+from problems.CRANE import crane_times
 
 class Algorithm:
     """
@@ -11,7 +11,7 @@ class Algorithm:
         problem     <BaseProblem>       the problem to solve
         starttime   <float>             clock start of each run
         result      <list[Move]>        move sequence of this run
-        metric      <dict[str, float]>  relocations, crane_time, and runtime for each run
+        metric      <dict[str, float]>  relocations, f2, f2vert, and runtime for each run
         
     Algorithm methods:
         __init__    store the parameters of this run set by the user
@@ -29,9 +29,11 @@ class Algorithm:
         self.starttime = time.perf_counter()
         self.result = self.main()
         relocations = sum(1 for step in self.result if step.destination is not None)
+        f2, vertical = crane_times(self.result, problem.max_tiers)
         self.metric = {
             "relocations": float(relocations),
-            "crane_time": crane_time(self.result, problem.max_tiers),
+            "crane_time_f2": float(f2),
+            "crane_time_vertical": float(vertical),
             "runtime": time.perf_counter() - self.starttime,
         }
         return self.result, self.metric

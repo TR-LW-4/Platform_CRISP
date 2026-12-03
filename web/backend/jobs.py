@@ -31,6 +31,7 @@ from web.store import (
 from web.backend.summary_pages import save_batch_summary_sidecar
 from web.backend.benchmarks import (
     SOURCE_CASERTA,
+    SOURCE_DUP,
     SOURCE_STOW,
     SOURCE_ZHU,
     source_tag,
@@ -75,6 +76,12 @@ def _save_layout_run(
         LAYOUT_FILE_EXTRA_KEY: str(layout_path),
         "source": source_tag(source),
     }
+    layout = record.get("layout") or {}
+    if layout.get("num_rows") is not None:
+        prob_save["num_rows"] = layout["num_rows"]
+        prob_save["max_tiers"] = layout["max_tiers"]
+    if layout.get("vessel_heights"):
+        prob_save["vessel_heights"] = layout["vessel_heights"]
     path = save_run(
         problem=problem_name,
         algorithm=algorithm_name,
@@ -125,13 +132,15 @@ def _worker_main(
         skip = {str(Path(p)) for p in (skip_paths or [])}
         if not paths:
             raise ValueError(
-                "Choose a Caserta, Zhu, or CRP-Stow layout before starting"
+                "Choose a Caserta, Zhu, duplicate-group, or CRP-Stow layout before starting"
             )
 
         if instance_source == SOURCE_STOW:
             reader_name = "stow"
         elif instance_source == SOURCE_ZHU:
             reader_name = "zhu"
+        elif instance_source == SOURCE_DUP:
+            reader_name = "dup"
         else:
             reader_name = "caserta"
         reader = importlib.import_module(f"benchmark.{reader_name}")
@@ -150,14 +159,21 @@ def _worker_main(
                     setattr(problem, name, type(current)(value))
             algorithm = algorithm_cls(config)
             steps, metric = algorithm.solve(problem)
-            moves = [
+            moves = json_safe([
                 {
                     "container": step.container,
                     "source": step.source,
                     "destination": step.destination,
                 }
                 for step in (steps or [])
-            ]
+            ])
+            heights = getattr(problem, "vessel_heights", None)
+            layout = {
+                "num_rows": int(problem.num_rows),
+                "max_tiers": int(problem.max_tiers),
+            }
+            if heights:
+                layout["vessel_heights"] = [int(item) for item in heights]
             record = {
                 "step": index + 1,
                 "metric": metric.get("relocations", 0.0),
@@ -171,6 +187,7 @@ def _worker_main(
                     "batch_total": batch_total,
                 },
                 "moves": moves,
+                "layout": layout,
             }
             result_queue.put(record)
             saved = _save_layout_run(
